@@ -1,0 +1,45 @@
+# Environment
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+
+# Django
+backend/staticfiles/
+backend/media/
+backend/db.sqlite3
+
+# Node
+node_modules/
+frontend/dist/
+frontend/coverage/
+*.tsbuildinfo
+
+# Sandbox / runtime data
+.sandbox/
+sandbox-data/
+
+# Tooling
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+.cache/
+
+# Local secrets / generated artifacts
+*.pem
+*.key
+reports-local/

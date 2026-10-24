@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rapport d'analyse — {{ report.project.name }}</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #17202a;
+      --muted: #5c6b7a;
+      --line: #d5dde5;
+      --surface: #f5f8fa;
+      --accent: #0b5f8a;
+      --critical: #8e1b1b;
+      --high: #a84a12;
+      --medium: #8a6d00;
+      --low: #1f6b43;
+      --info: #3c5a73;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: #fff;
+      font: 14px/1.55 "Segoe UI", Arial, sans-serif;
+    }
+    main { max-width: 980px; margin: 0 auto; padding: 32px 28px 48px; }
+    h1, h2, h3 { line-height: 1.25; }
+    h1 { margin: 4px 0 8px; font-size: 30px; letter-spacing: -0.02em; }
+    h2 {
+      margin: 34px 0 12px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--line);
+      font-size: 19px;
+    }
+    h3 { margin: 0; font-size: 16px; }
+    p { margin: 8px 0; }
+    code, pre {
+      font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+      font-size: 12px;
+    }
+    code { background: var(--surface); padding: 1px 4px; border-radius: 3px; }
+    pre {
+      margin: 10px 0 0;
+      padding: 10px 12px;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+    }
+    .eyebrow { margin: 0; color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .report-header {
+      display: flex;
+      gap: 24px;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding-bottom: 20px;
+      border-bottom: 3px solid var(--accent);
+    }
+    .report-header .meta { min-width: 250px; color: var(--muted); font-size: 12px; text-align: right; }
+    .description { max-width: 680px; color: var(--muted); }
+    .disclaimer {
+      margin-top: 20px;
+      padding: 14px 16px;
+      background: #fff8e6;
+      border: 1px solid #ead69b;
+      border-radius: 5px;
+    }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 14px 0 18px; }
+    .stat { padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; }
+    .stat strong { display: block; font-size: 22px; line-height: 1.1; }
+    .stat span { color: var(--muted); font-size: 12px; }
+    .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    th { color: var(--muted); font-size: 12px; font-weight: 600; }
+    td.num, th.num { text-align: right; white-space: nowrap; }
+    .finding {
+      margin: 12px 0;
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      border-left: 5px solid var(--info);
+      border-radius: 5px;
+      break-inside: avoid;
+    }
+    .finding.severity-critical { border-left-color: var(--critical); }
+    .finding.severity-high { border-left-color: var(--high); }
+    .finding.severity-medium { border-left-color: var(--medium); }
+    .finding.severity-low { border-left-color: var(--low); }
+    .finding.severity-info { border-left-color: var(--info); }
+    .finding-head { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; }
+    .badge {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 7px;
+      border: 1px solid currentColor;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .finding-meta { margin-top: 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+    .remediation { margin-top: 10px; }
+    .limitations li { margin: 7px 0; }
+    footer { margin-top: 36px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+    @media (max-width: 720px) {
+      main { padding: 20px 16px 32px; }
+      .report-header { display: block; }
+      .report-header .meta { margin-top: 14px; text-align: left; }
+      .stats { grid-template-columns: 1fr 1fr; }
+      .columns { grid-template-columns: 1fr; }
+      .finding-head { display: block; }
+      .badge { margin: 6px 6px 0 0; }
+    }
+    @media print {
+      main { max-width: none; padding: 0; }
+      .finding { break-inside: avoid; }
+      a { color: inherit; text-decoration: none; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header class="report-header">
+    <div>
+      <p class="eyebrow">CodePulseAI · Rapport d'analyse statique</p>
+      <h1>{{ report.project.name }}</h1>
+      {% if report.project.description %}
+        <p class="description">{{ report.project.description|linebreaksbr }}</p>
+      {% endif %}
+    </div>
+    <div class="meta">
+      <p>Généré le {{ report.generated_at|date:"d/m/Y à H:i" }} UTC</p>
+      <p>Analyse <code>{{ report.analysis.id }}</code></p>
+      <p>Statut : {{ report.analysis.status_label }}</p>
+    </div>
+  </header>
+
+  <section class="disclaimer">
+    <strong>À lire avant utilisation.</strong>
+    {{ report.limitations.disclaimer }}
+  </section>
+
+  <section>
+    <h2>Synthèse</h2>
+    <div class="stats">
+      <div class="stat"><strong>{{ report.summary.findings_total }}</strong><span>findings</span></div>
+      <div class="stat"><strong>{{ report.summary.files_with_findings }}</strong><span>fichiers concernés</span></div>
+      <div class="stat"><strong>{{ report.analysis.files_scanned }}</strong><span>fichiers analysés</span></div>
+      <div class="stat"><strong>{{ report.analysis.duration_ms|default:"—" }}</strong><span>durée (ms)</span></div>
+    </div>
+    <table>
+      <thead><tr><th>Sévérité</th><th class="num">Findings</th></tr></thead>
+      <tbody>
+        {% for row in report.summary.severity_breakdown %}
+          <tr><td>{{ row.label }}</td><td class="num">{{ row.count }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Analyse</h2>
+    <table>
+      <tbody>
+        <tr><th>Identifiant</th><td><code>{{ report.analysis.id }}</code></td></tr>
+        <tr><th>Projet</th><td><code>{{ report.project.id }}</code></td></tr>
+        <tr><th>Source</th><td>{{ report.project.source_type }} · {{ report.project.files_count }} fichier(s)</td></tr>
+        <tr><th>Créée le</th><td>{{ report.analysis.created_at|date:"d/m/Y à H:i" }} UTC</td></tr>
+        <tr><th>Terminée le</th><td>{% if report.analysis.completed_at %}{{ report.analysis.completed_at|date:"d/m/Y à H:i" }} UTC{% else %}—{% endif %}</td></tr>
+        <tr><th>Fichiers analysés</th><td>{{ report.analysis.files_scanned }}</td></tr>
+        <tr><th>Résultats tronqués</th><td>{% if report.analysis.truncated %}Oui{% else %}Non{% endif %}</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Répartition</h2>
+    <div class="columns">
+      <div>
+        <h3>Catégories</h3>
+        <table>
+          <tbody>
+            {% for row in report.summary.category_breakdown %}
+              <tr><td>{{ row.label }}</td><td class="num">{{ row.count }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <h3>Analyseurs</h3>
+        <table>
+          <tbody>
+            {% for name, count in report.summary.analyzer_counts.items %}
+              <tr><td>{{ name }}</td><td class="num">{{ count }}</td></tr>
+            {% empty %}
+              <tr><td colspan="2">Aucun finding.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Fichiers les plus concernés</h2>
+    {% if report.summary.top_files %}
+      <table>
+        <thead><tr><th>Fichier</th><th class="num">Findings</th></tr></thead>
+        <tbody>
+          {% for row in report.summary.top_files %}
+            <tr><td><code>{{ row.file_path }}</code></td><td class="num">{{ row.count }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p>Aucun fichier concerné.</p>
+    {% endif %}
+  </section>
+
+  <section>
+    <h2>Findings ({{ report.summary.findings_total }})</h2>
+    {% for finding in report.findings %}
+      <article class="finding severity-{{ finding.severity }}">
+        <header class="finding-head">
+          <div>
+            <h3>{{ finding.title }}</h3>
+            <p class="finding-meta">
+              <code>{{ finding.rule_id }}</code> · {{ finding.analyzer }} ·
+              {{ finding.category_label }} · confiance {{ finding.confidence_label }}
+            </p>
+            <p class="finding-meta">
+              <code>{{ finding.file_path }}{% if finding.line_start %}:{{ finding.line_start }}{% endif %}</code>
+            </p>
+          </div>
+          <span class="badge">{{ finding.severity_label }}</span>
+        </header>
+        <p>{{ finding.message|linebreaksbr }}</p>
+        {% if finding.evidence %}
+          <pre>{{ finding.evidence }}</pre>
+        {% endif %}
+        {% if finding.remediation %}
+          <p class="remediation"><strong>Recommandation :</strong> {{ finding.remediation|linebreaksbr }}</p>
+        {% endif %}
+      </article>
+    {% empty %}
+      <p>Aucun finding n'a été enregistré pour cette analyse. Cela ne garantit pas l'absence de vulnérabilité.</p>
+    {% endfor %}
+  </section>
+
+  {% if report.analysis.warnings %}
+    <section>
+      <h2>Avertissements de l'analyse</h2>
+      <ul>
+        {% for warning in report.analysis.warnings %}
+          <li>
+            {% if warning.analyzer %}<strong>{{ warning.analyzer }}</strong> · {% endif %}
+            {{ warning.message }}
+            {% if warning.file_path %}<code>{{ warning.file_path }}{% if warning.line %}:{{ warning.line }}{% endif %}</code>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  <section>
+    <h2>Statut des analyseurs</h2>
+    {% if report.analysis.analyzer_status %}
+      <table>
+        <thead><tr><th>Analyseur</th><th>Statut</th><th class="num">Findings</th><th class="num">Durée (ms)</th></tr></thead>
+        <tbody>
+          {% for name, status in report.analysis.analyzer_status.items %}
+            <tr>
+              <td>{{ name }}</td>
+              <td>{{ status.status|default:"—" }}{% if status.reason %} ({{ status.reason }}){% endif %}</td>
+              <td class="num">{{ status.findings|default:"—" }}</td>
+              <td class="num">{{ status.duration_ms|default:"—" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p>Aucun statut d'analyseur disponible.</p>
+    {% endif %}
+  </section>
+
+  <section class="limitations">
+    <h2>Limites de l'analyse</h2>
+    <ol>
+      {% for item in report.limitations.items %}
+        <li>{{ item }}</li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  <footer>
+    Rapport généré à la demande par CodePulseAI à partir des findings stockés pour
+    l'analyse <code>{{ report.analysis.id }}</code>. Document confidentiel réservé au
+    propriétaire du projet.
+  </footer>
+</main>
+</body>
+</html>

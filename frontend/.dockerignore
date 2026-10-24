@@ -1,0 +1,14 @@
+node_modules
+.output
+.vinxi
+.nitro
+.tanstack
+dist
+dist-ssr
+.wrangler
+.dev.vars
+.env
+.env.*
+!.env.example
+coverage
+*.log

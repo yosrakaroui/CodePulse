@@ -1,0 +1,18 @@
+export const queryKeys = {
+  projects: ["projects"] as const,
+  projectFiles: (projectId: string) => ["project-files", projectId] as const,
+  projectFile: (projectId: string, fileId: number) => ["project-file", projectId, fileId] as const,
+  dashboard: ["dashboard"] as const,
+  projectDashboard: (projectId: string) => ["project-dashboard", projectId] as const,
+  history: (filters: unknown) => ["dashboard-history", filters] as const,
+  historyBase: ["dashboard-history"] as const,
+  analyses: (projectId: string) => ["analyses", projectId] as const,
+  analysis: (analysisId: string) => ["analysis", analysisId] as const,
+  findingsBase: (projectId: string) => ["findings", projectId] as const,
+  findings: (projectId: string, filters: unknown) => ["findings", projectId, filters] as const,
+  capabilities: ["analysis-capabilities"] as const,
+  testingCapabilities: ["testing-capabilities"] as const,
+  testRuns: (projectId: string) => ["test-runs", projectId] as const,
+  testRun: (testRunId: string) => ["test-run", testRunId] as const,
+  health: ["api-health"] as const,
+};

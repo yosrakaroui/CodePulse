@@ -1,0 +1,208 @@
+# Pipeline GitLab CI de CodePulseAI.
+# Aucun secret réel n'est défini ici : PostgreSQL de test utilise « trust » et
+# la clé Django de développement de config.settings.test suffit aux tests.
+# Le job sandbox est manuel et exige un runner tagué « docker » autorisant
+# Docker-in-Docker en mode privilégié (voir README, section Intégration continue).
+
+stages:
+  - lint
+  - test
+  - build
+  - security
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "web"
+
+default:
+  interruptible: true
+  timeout: 30m
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.cache/npm"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUNBUFFERED: "1"
+
+.python-backend:
+  image: python:3.12-slim
+  cache:
+    key:
+      files:
+        - backend/requirements.txt
+        - backend/requirements-dev.txt
+    paths:
+      - .cache/pip
+  before_script:
+    - cd backend
+    - python -m pip install -r requirements-dev.txt
+
+.backend-services:
+  services:
+    - name: postgres:16-alpine
+      alias: postgres
+    - name: redis:7-alpine
+      alias: redis
+  variables:
+    DJANGO_SETTINGS_MODULE: config.settings.test
+    POSTGRES_DB: codepulseai
+    POSTGRES_USER: codepulseai
+    POSTGRES_HOST_AUTH_METHOD: trust
+    DB_HOST: postgres
+    DB_PORT: "5432"
+    REDIS_URL: "redis://redis:6379/0"
+    CELERY_BROKER_URL: "redis://redis:6379/1"
+    CELERY_RESULT_BACKEND: "redis://redis:6379/2"
+    SANDBOX_ENABLED: "false"
+    SONARQUBE_ENABLED: "false"
+    ASSISTANT_ENABLED: "false"
+
+backend-lint:
+  stage: lint
+  extends: .python-backend
+  timeout: 15m
+  script:
+    - black --check .
+    - ruff check .
+
+backend-test:
+  stage: test
+  extends:
+    - .python-backend
+    - .backend-services
+  timeout: 30m
+  script:
+    - |
+      python - <<'PY'
+      import socket
+      import time
+
+      for host, port in (("postgres", 5432), ("redis", 6379)):
+          deadline = time.monotonic() + 60
+          while True:
+              try:
+                  socket.create_connection((host, port), timeout=2).close()
+                  break
+              except OSError:
+                  if time.monotonic() >= deadline:
+                      raise SystemExit(f"{host}:{port} indisponible")
+                  time.sleep(1)
+      PY
+    - python manage.py check
+    - python manage.py makemigrations --check --dry-run
+    - python manage.py spectacular --file /tmp/schema-ci.yaml --validate
+    - pytest --cov=. --cov-report=term-missing
+
+sandbox-tests:
+  stage: test
+  extends:
+    - .python-backend
+    - .backend-services
+  tags:
+    - docker
+  when: manual
+  allow_failure: true
+  timeout: 30m
+  services:
+    - name: postgres:16-alpine
+      alias: postgres
+    - name: redis:7-alpine
+      alias: redis
+    - name: docker:29-dind
+      alias: docker
+  variables:
+    SANDBOX_ENABLED: "true"
+    RUN_SANDBOX_TESTS: "1"
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_DRIVER: overlay2
+  before_script:
+    - cd backend
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends docker-cli >/dev/null
+    - python -m pip install -r requirements-dev.txt
+  script:
+    - |
+      python - <<'PY'
+      import socket
+      import time
+
+      for host, port in (("postgres", 5432), ("redis", 6379)):
+          deadline = time.monotonic() + 60
+          while True:
+              try:
+                  socket.create_connection((host, port), timeout=2).close()
+                  break
+              except OSError:
+                  if time.monotonic() >= deadline:
+                      raise SystemExit(f"{host}:{port} indisponible")
+                  time.sleep(1)
+      PY
+    - for i in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 2; done
+    - docker info >/dev/null
+    - bash ../sandbox/build.sh
+    - pytest -m sandbox testing/tests/test_sandbox_integration.py -q
+
+frontend:
+  stage: test
+  image: node:24-alpine
+  timeout: 20m
+  cache:
+    key:
+      files:
+        - frontend/package-lock.json
+    paths:
+      - .cache/npm
+  variables:
+    CI: "true"
+  script:
+    - cd frontend
+    - npm ci
+    - npx tsc --noEmit
+    - npm run lint
+    - npx vitest run
+    - npm run build
+
+compose-config:
+  stage: build
+  image:
+    name: docker:29-cli
+    entrypoint: [""]
+  timeout: 10m
+  script:
+    - umask 077
+    - trap 'rm -f .env' EXIT
+    - cp .env.example .env
+    - docker compose config -q
+
+trivy:
+  stage: security
+  image:
+    name: aquasec/trivy:0.76.1
+    entrypoint: [""]
+  timeout: 20m
+  script:
+    - >-
+      trivy fs --no-progress --scanners vuln,misconfig
+      --severity HIGH,CRITICAL --exit-code 1
+      --skip-dirs .git --skip-dirs .cache
+      --skip-dirs frontend/node_modules --skip-dirs frontend/.output
+      --skip-dirs frontend/dist --skip-dirs frontend/coverage
+      --skip-dirs backend/staticfiles --skip-dirs backend/media
+      --skip-dirs .sandbox
+      --skip-files backend/db.sqlite3 --skip-files .env
+      .
+
+detect-secrets:
+  stage: security
+  image: python:3.12-slim
+  timeout: 15m
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends git ca-certificates >/dev/null
+    - python -m pip install detect-secrets==1.5.0
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+  script:
+    - git ls-files -z | xargs -0 detect-secrets-hook --baseline .secrets.baseline

@@ -1,0 +1,807 @@
+# CodePulseAI
+
+Plateforme d'analyse statique et de qualité de code source. Backend Django/DRF,
+frontend React/TypeScript, PostgreSQL, Redis et Celery, exécution des tests de
+projet dans une sandbox Docker isolée.
+
+> Les findings produits sont des **motifs heuristiques à vérifier**, pas des
+> vulnérabilités confirmées. Les limites de chaque analyse sont exposées dans
+> l'API et les rapports.
+
+## État du projet
+
+Construction incrémentale par phases. Voir la section « Vérifications » pour
+les commandes réellement exécutées.
+
+- Phase 1 : socle (validée)
+- Phase 2 : comptes, projets et imports ZIP/Git sécurisés (validée)
+- Phase 3 : analyse statique asynchrone et findings (validée)
+- Phase 4 : tableau de bord et historique (validée)
+- Phase 5 : import SonarQube en lecture seule via l'API Web (validée)
+- Phase 5b : exécution de tests en sandbox Docker (validée)
+- Phase 6 : rapports JSON, HTML et PDF générés à la demande (validée)
+- Phase 7 : frontend TanStack Start connecté au backend réel (validée)
+- Phases suivantes : assistant/CI-CD, durcissement.
+
+La phase 5 demandée porte sur SonarQube. L'intégration retenue est un import
+strictement en lecture seule ; la sandbox de tests initialement prévue est
+traitée dans la phase 5b.
+
+## Prérequis
+
+- Docker Engine / Docker Desktop avec Compose v2
+- Node.js 22+ (ou l'image `node:24-alpine` utilisée par Compose) pour le
+  frontend
+- Python 3.12 pour le développement backend hors Docker
+
+## Démarrage
+
+```bash
+cp .env.example .env
+# Remplacer DJANGO_SECRET_KEY et POSTGRES_PASSWORD par des valeurs aléatoires.
+docker compose up -d --build
+```
+
+L'API écoute sur `http://localhost:8000`. La documentation OpenAPI est activée
+en développement sur `/api/docs/`. Le service Compose `frontend` sert
+l'application sur `http://localhost:8080` et lit l'API via `VITE_API_URL`
+(défaut `http://localhost:8000/api`). Les origines CORS par défaut sont
+`http://localhost:5173` et `http://localhost:8080`, sans credentials.
+
+Points de contrôle :
+
+```bash
+curl -fsS http://localhost:8000/api/health/live/
+curl -fsS http://localhost:8000/api/health/ready/
+docker compose ps
+```
+
+Le projet Compose s'appelle `codepulseai-dev` pour ne pas entrer en collision
+avec d'autres projets Docker locaux nommés `codepulseai`.
+
+## Tests et qualité
+
+```bash
+make lint
+make test-backend
+```
+
+Ou directement :
+
+```bash
+docker compose run --rm -e DJANGO_SETTINGS_MODULE=config.settings.test backend pytest
+docker compose run --rm backend ruff check .
+docker compose run --rm backend black --check .
+```
+
+Frontend (Node.js 22+) :
+
+```bash
+cd frontend
+npm ci
+npx tsc --noEmit
+npm run lint
+npx vitest run
+npm run build
+```
+
+Les 9 tests d'intégration de la sandbox (`-m sandbox`) sont ignorés par défaut.
+Ils nécessitent un démon Docker accessible et les images construites ; ils
+n'exécutent que des conteneurs jetables et vérifient l'isolation réelle (UID,
+réseau, secrets, cgroups, délai, nettoyage) :
+
+```bash
+bash sandbox/build.sh
+docker compose exec -T \
+  -e DJANGO_SETTINGS_MODULE=config.settings.test \
+  -e RUN_SANDBOX_TESTS=1 \
+  -e SANDBOX_ENABLED=true \
+  backend pytest testing/tests/test_sandbox_integration.py -m sandbox -q
+```
+
+## Intégration continue (GitLab CI)
+
+Le fichier `.gitlab-ci.yml` définit quatre étapes (`lint`, `test`, `build`,
+`security`) et sept jobs :
+
+- `backend-lint` : `black --check` et `ruff check` dans `backend/`.
+- `backend-test` : PostgreSQL 16 et Redis 7 en services, attente de leur
+  disponibilité, `manage.py check`, `makemigrations --check --dry-run`,
+  `spectacular --validate`, puis `pytest --cov`.
+- `sandbox-tests` : **manuel** (`when: manual`, `allow_failure: true`), tagué
+  `docker`, avec Docker-in-Docker privilégié. Il construit les images sandbox
+  et exécute `RUN_SANDBOX_TESTS=1 SANDBOX_ENABLED=true pytest -m sandbox`.
+  Sans runner tagué `docker`, il reste non exécuté sans bloquer la pipeline.
+- `frontend` : Node 24 Alpine, `npm ci`, `tsc --noEmit`, `eslint`, `vitest run`
+  et `vite build`.
+- `compose-config` : `docker compose config -q` avec un `.env` éphémère copié
+  depuis `.env.example`, puis supprimé (contenu jamais affiché).
+- `trivy` : scan `fs` des vulnérabilités et misconfigurations HIGH/CRITICAL,
+  avec `--exit-code 1`.
+- `detect-secrets` : `detect-secrets-hook` sur les fichiers suivis par Git,
+  avec le baseline audité `.secrets.baseline` (fixtures de test marquées comme
+  faux positifs).
+
+Les images sont versionnées (`python:3.12-slim`, `node:24-alpine`,
+`postgres:16-alpine`, `redis:7-alpine`, `docker:29-cli`, `docker:29-dind`,
+`aquasec/trivy:0.76.1`). Les caches pip et npm sont limités à `.cache/` et
+indexés sur les fichiers de dépendances. Aucun mot de passe de base n'est
+défini dans le YAML : le PostgreSQL de test utilise l'authentification
+`trust`, sur un réseau de service isolé et éphémère.
+
+État constaté le 2026-10-25 : `trivy fs` sort en code 1 sur le dépôt actuel
+(6 vulnérabilités HIGH dans les lockfiles frontend, dont `vite` 8.1.5 et
+`zod` 3.25.76, et DS-0002 sur les deux Dockerfiles sandbox). Le job est
+volontairement bloquant ; ces points restent à corriger.
+
+## API actuelle
+
+- Authentification : `/api/auth/register/`, `/api/auth/login/`,
+  `/api/auth/refresh/`, `/api/auth/logout/`, `/api/auth/me/`.
+- Projets : `GET|POST /api/projects/`, `GET|PATCH|DELETE /api/projects/{id}/`,
+  `GET /api/projects/{id}/files/` (filtres `language` et `q`) et
+  `GET /api/projects/{id}/files/{file_id}/` (contenu d'un fichier ; endpoint
+  additif ajouté en phase 7). Le champ `sonarqube_project_key` (facultatif)
+  associe le projet à une clé SonarQube.
+- Import ZIP : `POST /api/projects/import/zip/` en `multipart/form-data`,
+  synchrone, réponse `201`.
+- Import Git : `POST /api/projects/import/git/` avec une URL HTTPS publique,
+  réponse `202`, traitement asynchrone par Celery.
+- Analyses : `GET|POST /api/projects/{project_id}/analyses/`,
+  `GET /api/analyses/{id}/`, `GET /api/analysis/capabilities/` (dont l'état de
+  l'import SonarQube).
+- Findings : `GET /api/projects/{project_id}/findings/` (filtres `run`,
+  `include_history`, `severity`, `category`, `analyzer`, `q`, `favorites`) et
+  `GET /api/findings/{id}/`.
+- Favoris : `POST|DELETE /api/findings/{id}/favorite/`, idempotents ; le champ
+  `is_favorite` est exposé dans les findings.
+- Tableau de bord : `GET /api/dashboard/`, `GET /api/dashboard/history/` et
+  `GET /api/projects/{project_id}/dashboard/`.
+- Tests : `GET|POST /api/projects/{project_id}/test-runs/` (filtre `status`),
+  `GET /api/test-runs/{id}/` et `GET /api/testing/capabilities/`.
+- Rapports : `GET /api/analyses/{id}/report/` (JSON),
+  `GET /api/analyses/{id}/report.html` et
+  `GET /api/analyses/{id}/report.pdf`, pour une analyse terminée du
+  propriétaire.
+
+L'import ZIP ne décompresse rien sur disque : les entrées sont lues en mémoire
+avec des limites de taille, de nombre de fichiers et de taux de compression.
+Les chemins absolus, `..`, les liens symboliques, archives chiffrées, fichiers
+spéciaux et doublons sont refusés. Les dossiers générés (`.git`, `node_modules`,
+`venv`, etc.) et les fichiers de secrets (`.env`, clés privées) sont ignorés.
+
+L'import Git accepte uniquement HTTPS sur le port 443, sans identifiants dans
+l'URL, avec un hôte public vérifié par DNS. Le clone est `--bare --depth 1`,
+sans checkout, avec protocoles non HTTPS interdits, hooks et redirections
+désactivés, environnement minimal, délai et taille bornés, puis nettoyage du
+répertoire temporaire.
+
+## Analyse statique (phase 3)
+
+`POST /api/projects/{project_id}/analyses/` crée une exécution `pending` et la
+met en file Celery (`analysis.run_project`) ; la réponse est `202`. Une seule
+exécution `pending` ou `running` peut exister par projet (contrainte
+PostgreSQL). Les cas suivants sont refusés en `409` : `analysis_in_progress`,
+`project_not_ready`, `project_empty`, `analysis_disabled`. Si la file Celery est
+indisponible, la réponse est `503 analysis_unavailable` et l'exécution est
+marquée `failed`.
+
+L'exécution passe de `pending` à `running`, puis `completed` ou `failed` ; les
+exécutions bloquées sont marquées `failed` après `ANALYSIS_STALE_SECONDS`. Le
+détail expose l'état de chaque analyseur, les comptes par sévérité, les
+avertissements, le nombre de fichiers analysés, la troncature et la durée.
+
+Analyseurs intégrés, sans appel externe et sans clé API :
+
+- `detect_secrets` : détection de secrets par motifs et entropie ;
+- `python_ast` : règles de sécurité et de qualité via le module `ast` ;
+- `javascript` : règles regex pour JavaScript/TypeScript ;
+- `radon` : complexité cyclomatique et indice de maintenabilité.
+
+Les analyseurs n'importent ni n'exécutent le code du projet : `ast.parse` et
+Radon ne font qu'analyser la syntaxe ; `detect_secrets` travaille sur une copie
+temporaire supprimée ensuite ; le JavaScript est lu ligne par ligne. Semgrep et
+ESLint ne sont pas exécutés (ESLint pourrait charger la configuration et les
+plugins du projet) et sont exposés comme désactivés par
+`/api/analysis/capabilities/`.
+
+Les résultats sont bornés globalement et par fichier
+(`ANALYSIS_MAX_FINDINGS`, `ANALYSIS_MAX_FINDINGS_PER_FILE`,
+`ANALYSIS_MAX_WARNINGS`) ; toute troncature est signalée. Les findings sont des
+heuristiques à vérifier, pas des vulnérabilités confirmées. Les valeurs de
+secrets ne sont jamais conservées : l'extrait est remplacé par un texte masqué
+et les métadonnées sont limitées au type et à l'état de vérification.
+
+## Tableau de bord et historique (phase 4)
+
+Trois lectures distinctes, toutes calculées depuis les lignes `Finding`
+réellement stockées (jamais depuis les compteurs mis en cache sur l'exécution) :
+
+- **Courant** (`GET /api/dashboard/`) : pour chaque projet, seule la dernière
+  analyse terminée est retenue (`latest_completed_run_per_project`). Les
+  analyses échouées, en attente ou en cours n'y contribuent pas.
+- **Historique** : toutes les analyses terminées. Un finding récurrent est
+  compté à chaque exécution (observations cumulées, sans déduplication). C'est
+  un volume d'observations, pas un nombre de problèmes distincts.
+- **Tendance** : agrégation quotidienne des analyses terminées et des findings
+  observés sur `trend_days` (7 à 90 jours, défaut 30).
+
+Endpoints et paramètres :
+
+- `GET /api/dashboard/?recent=10&trend_days=30` : compteurs projets, courant,
+  historique, exécutions récentes (tous statuts) et tendance.
+- `GET /api/projects/{project_id}/dashboard/?timeline=20` : fiche projet,
+  exécution active, dernière analyse avec catégories/analyseurs/top fichiers,
+  analyse précédente, `delta` et historique du projet.
+- `GET /api/dashboard/history/?project=&status=&date_from=&date_to=` :
+  historique paginé (`page_size` jusqu'à 100), résumé cohérent avec les filtres.
+  Les dates portent sur `created_at` ; le résumé ne compte les findings que des
+  exécutions terminées.
+
+Le `delta` compare uniquement les deux dernières analyses terminées. Il est
+marqué `comparable: false` si le nombre de fichiers analysés diffère ou si l'une
+des deux exécutions est tronquée. Même comparable, il ne prouve pas une
+amélioration : le code source peut avoir changé entre les deux analyses. Cette
+limite est renvoyée dans le champ `notes` de l'API.
+
+Les favoris de findings sont persistants et propres à chaque utilisateur
+(`FindingFavorite`, contrainte d'unicité `(user, finding)`). `POST` et `DELETE`
+sont idempotents ; `?favorites=true` respecte le périmètre courant/historique
+des findings.
+
+## Import SonarQube en lecture seule (phase 5)
+
+L'intégration est volontairement **en lecture seule** : CodePulseAI interroge
+l'API Web d'une instance SonarQube existante pour récupérer les issues déjà
+calculées. Aucun SonarScanner n'est lancé, aucune source n'est envoyée à
+SonarQube et aucun code du projet n'est exécuté. Les résultats dépendent donc
+d'une analyse SonarQube préalable.
+
+Activation, désactivée par défaut (aucun appel réseau dans ce cas) :
+
+- `SONARQUBE_ENABLED=true` ;
+- `SONARQUBE_URL` : URL HTTP(S) de l'instance, éventuellement avec un préfixe
+  de chemin ; HTTP n'est accepté qu'avec
+  `SONARQUBE_ALLOW_INSECURE_HTTP=true` (développement local) ;
+- `SONARQUBE_TOKEN` : jeton fourni uniquement par variable d'environnement,
+  jamais renvoyé par l'API ni journalisé. Il est facultatif si l'instance
+  autorise la lecture anonyme, mais un jeton en lecture est recommandé ;
+- `SONARQUBE_TIMEOUT_SECONDS` : 1 à 60, défaut 10 ;
+- `SONARQUBE_MAX_ISSUES` : 1 à 1000, défaut 200 ;
+- `SONARQUBE_VERIFY_TLS` : vérification du certificat, `true` par défaut.
+  La désactiver (`false`) est réservé au développement local.
+
+La clé de projet SonarQube se configure par projet via
+`PATCH /api/projects/{id}/` avec `sonarqube_project_key` (1 à 400 caractères
+parmi `A-Z a-z 0-9 _ . : -`, ou chaîne vide). Sans clé, l'import est ignoré et
+l'état de l'analyseur indique `skipped` / `project_key_missing`.
+
+Déroulement : après les analyseurs internes, CodePulseAI appelle
+`GET /api/issues/search` avec `componentKeys`, `resolved=false` et une
+pagination bornée (100 par page, 20 pages maximum). Seules les issues dont le
+fichier existe dans le projet CodePulseAI sont conservées ; les autres sont
+comptées et un avertissement `unknown_components` est ajouté. Le chemin, la
+ligne, la colonne, la sévérité et la catégorie sont normalisés ; l'extrait est
+relu depuis la copie locale du fichier, jamais depuis SonarQube. Les issues
+résolues ne sont pas importées.
+
+Correspondances de sévérité : `BLOCKER` → `critical`,
+`CRITICAL`/`HIGH` → `high`, `MAJOR`/`MEDIUM` → `medium`,
+`MINOR`/`LOW` → `low`, `INFO` → `info`. Catégories :
+`VULNERABILITY`/`SECURITY_HOTSPOT` → `security`, `BUG` → `reliability`,
+`CODE_SMELL` → `maintainability`, avec repli sur les `impacts` MQR des
+versions récentes.
+
+Dégradation : en cas d'erreur réseau, d'authentification, de redirection ou de
+réponse invalide, l'analyseur `sonarqube` passe à `failed` avec un message
+générique ; les findings internes sont conservés et l'exécution peut rester
+`completed`. Un import SonarQube réussi peut aussi compléter une exécution dont
+tous les analyseurs internes ont échoué. Les erreurs et avertissements ne
+contiennent ni jeton ni corps de réponse.
+
+L'analyseur `sonarqube` est exposé dans `analyzer_status` avec `status`,
+`findings`, `warnings`, `truncated`, `duration_ms` et, le cas échéant,
+`reason`/`error`. Son `files_scanned` vaut `0` : ce compteur ne décrit que les
+fichiers lus par les analyseurs internes. L'import est borné par
+`SONARQUBE_MAX_ISSUES`, la limite globale de findings et les limites par
+fichier ; toute troncature est signalée (`findings_truncated`).
+`/api/analysis/capabilities/` annonce `requires_network`, `read_only_imports:
+["sonarqube"]` et `source_egress: false`.
+
+Sécurité réseau : URL validée (HTTP(S), hôte requis, pas d'identifiants, de
+requête, de fragment ni de segment `..`), redirections HTTP refusées, TLS
+vérifié par défaut, délai et taille de réponse bornés (2 Mio), requêtes `GET`
+uniquement. Le jeton est envoyé en Basic auth (nom d'utilisateur, mot de passe
+vide), comme attendu par l'API SonarQube.
+
+## Exécution des tests en sandbox (phase 5b)
+
+Les tests d'un projet s'exécutent uniquement dans un conteneur Docker jetable.
+Le code du projet n'est jamais importé ni exécuté par Django, le worker Celery
+ou la base : les fichiers déjà stockés sont empaquetés en mémoire dans une
+archive tar, envoyée sur l'entrée standard du conteneur, puis extraite dans un
+`tmpfs` `/workspace`. Aucun volume hôte, aucun socket Docker et aucune variable
+d'environnement de l'hôte ne sont montés ou transmis.
+
+Activation, désactivée par défaut :
+
+- `SANDBOX_ENABLED=true` ;
+- `SANDBOX_PYTHON_IMAGE` et `SANDBOX_NODE_IMAGE` : images construites par
+  `bash sandbox/build.sh` (pytest 9.1.1, pytest-cov 7.1.0 ; Jest 29.7.0,
+  Vitest 3.2.4) ;
+- `SANDBOX_TIMEOUT_SECONDS` (1 à 900, défaut 180) ;
+- `SANDBOX_CPUS` (0,1 à 8, défaut 1), `SANDBOX_MEMORY_MB` (64 à 8192, défaut
+  512), `SANDBOX_PIDS_LIMIT` (16 à 4096, défaut 256) ;
+- `SANDBOX_RESULTS_MAX_BYTES` (défaut 5 Mio) et `SANDBOX_LOG_MAX_CHARS`
+  (défaut 100 000) bornent la sortie conservée ; la sortie transmise par le
+  conteneur est plafonnée au plus petit des deux (4 octets par caractère) ;
+- `SANDBOX_MAX_SOURCE_FILES` (défaut 2 000) et `SANDBOX_MAX_SOURCE_BYTES`
+  (défaut 20 Mio).
+
+### Découverte et frameworks
+
+Seuls trois frameworks sont allowlistés, avec une commande fixe ; l'API
+n'accepte aucun champ de commande libre :
+
+| framework | commande |
+| --- | --- |
+| pytest | `python -m pytest -q --color=no --tb=short --capture=tee-sys -p no:cacheprovider` |
+| Jest | `jest --ci --runInBand --colors=false --testTimeout=30000` |
+| Vitest | `vitest run --globals --no-color --reporter=default --testTimeout=30000` |
+
+La découverte lit au plus 5 000 chemins et le `package.json` racine (≤ 200 Ko) :
+pytest si un fichier `test_*.py`, `*_test.py`, `conftest.py` ou `pytest.ini`
+existe ; Jest/Vitest selon les dépendances et le script `test` de
+`package.json`. Des fichiers `.test.*`, `.spec.*` ou `__tests__` sans
+métadonnées JavaScript proposent Jest par défaut avec un avertissement. Sans
+framework détecté, la création répond `409 test_framework_unavailable`.
+
+### API
+
+- `POST /api/projects/{project_id}/test-runs/` accepte uniquement `framework`
+  (facultatif), crée une exécution `pending` et renvoie `202` ; la tâche Celery
+  `testing.run_project_tests` exécute la sandbox. Un champ inconnu répond
+  `400`.
+- `GET /api/projects/{project_id}/test-runs/?status=` liste l'historique du
+  projet ; `GET /api/test-runs/{id}/` retourne le détail avec la sortie
+  assainie. Toutes les lectures sont limitées au propriétaire du projet.
+- `GET /api/testing/capabilities/` expose les frameworks, images, limites,
+  paramètres d'isolation et un avertissement.
+
+Erreurs : `409 project_not_ready`, `project_empty`,
+`test_framework_unavailable`, `test_run_in_progress` (avec
+`details.test_run_id`) ; `503 sandbox_disabled`, `sandbox_unavailable` (Docker
+ou image absents) et `test_service_unavailable` (file Celery indisponible,
+exécution marquée `failed`). Une seule exécution `pending`/`running` par projet
+est garantie par une contrainte PostgreSQL et renvoyée en `409`.
+
+### Isolation du conteneur
+
+`docker run -i --rm`, sans volume ni socket, avec `--network none`,
+`--read-only`, `--user 1000:1000`, `--cap-drop ALL`,
+`--security-opt no-new-privileges`, `--pids-limit`, `--memory` et
+`--memory-swap` égaux, `--cpus`, `--stop-timeout 1`, `--tmpfs /workspace`
+(64 Mio, `uid=1000,gid=1000`) et `--tmpfs /tmp` (128 Mio, `noexec`). Seule
+`CODEPULSE_OUTPUT_BYTES` est ajoutée à l'environnement du conteneur. Un label
+`codepulse.test_run` identifie le conteneur ; `docker rm -f` s'exécute dans un
+`finally`, y compris après un délai dépassé (le groupe de processus est tué).
+
+La racine est en lecture seule ; `/etc/shadow`, `/var/run/docker.sock`,
+`/sandbox_sources` et `/sandbox_results` sont inaccessibles. Ces propriétés ont
+été vérifiées par des tests réels, pas seulement par la présence des options.
+
+### Sources, résultats et journaux
+
+Avant l'envoi, les dossiers générés (`.git`, `node_modules`, environnements
+virtuels, caches) sont exclus, ainsi que les noms sensibles (`.env`, `.npmrc`,
+`.netrc`, `credentials.json`, clés privées, `.ssh`, `.gnupg`, `.aws`, suffixes
+`.pem`/`.key`/`.p12`…) ; `.env.example` est conservé. Les fichiers sensibles ou
+aux chemins invalides exclus sont comptés dans les avertissements. Dépasser les
+limites de fichiers ou d'octets fait échouer l'exécution avec
+`project_too_large`.
+
+Les sorties sont analysées par framework (pytest, Jest, Vitest). Un échec de
+test produit une exécution `completed` avec `error_code = tests_failed` et les
+compteurs ; un problème d'infrastructure (délai, aucun test, framework absent,
+échec de démarrage, OOM) produit `failed` avec `test_timeout`, `no_tests`,
+`test_framework_unavailable`, `sandbox_setup_failed`, `sandbox_oom` ou
+`test_command_failed`. La couverture n'est renseignée que si un rapport réel
+l'a produite (`TOTAL` de pytest-cov, `All files` de la couverture JavaScript) ;
+aucune estimation n'est inventée.
+
+La sortie est nettoyée des séquences ANSI et masquée (clés privées, URL avec
+identifiants, jetons Bearer/JWT, clés AWS/OpenAI, affectations
+`password`/`token`/`api_key`, valeurs des réglages `*_PASSWORD`, `*_SECRET`,
+`*_TOKEN`, `*_API_KEY`, `*_KEY`), puis tronquée à `SANDBOX_LOG_MAX_CHARS`. Le
+conteneur borne lui-même son fichier de sortie avec `ulimit -f` et n'imprime
+que `CODEPULSE_OUTPUT_BYTES`.
+
+## Rapports d'analyse (phase 6)
+
+Trois endpoints additifs, en lecture seule, réservés au propriétaire du projet :
+
+- `GET /api/analyses/{id}/report/` : rapport JSON complet (`schema_version`,
+  projet, analyse, synthèse, findings, limites).
+- `GET /api/analyses/{id}/report.html` : rapport HTML autonome.
+- `GET /api/analyses/{id}/report.pdf` : PDF généré localement par ReportLab.
+
+Le rapport est construit à la demande depuis les findings stockés de l'analyse
+et ne relance aucune analyse. Seules les analyses `completed` sont acceptées ;
+`pending`, `running` et `failed` renvoient `409` avec
+`error.code = "report_not_ready"` et le statut courant. Un utilisateur qui n'est
+pas propriétaire du projet reçoit `404`, comme pour les autres ressources.
+
+Les comptages (`findings_total`, sévérités, catégories, analyseurs, fichiers)
+sont recalculés depuis les lignes `Finding` de l'exécution, et non depuis le
+champ mis en cache `findings_count`. Les findings d'une autre exécution du même
+projet ne sont pas inclus.
+
+Chaque réponse porte `Cache-Control: private, no-store`, `Pragma: no-cache`,
+`Expires: 0`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
+`X-Robots-Tag: noindex, nofollow, noarchive` et `Vary: Authorization`. Le JSON et
+le HTML sont `inline`, le PDF `attachment`, avec un nom de fichier dérivé du
+projet et de l'identifiant de l'analyse. Le HTML ajoute une CSP
+`default-src 'none'; style-src 'unsafe-inline'; base-uri 'none';
+form-action 'none'; frame-ancestors 'none'`.
+
+Le rapport HTML est un document autonome, sans JavaScript, sans ressource
+externe et sans `|safe` ; les valeurs sont échappées par le moteur de templates
+Django. Le PDF est produit dans le processus Django par ReportLab 5.1.0, avec
+les polices DejaVu (`fonts-dejavu-core`) pour les accents et Unicode et un repli
+Helvetica. Aucun service externe n'est appelé et aucun fichier de rapport n'est
+conservé sur disque ou en base.
+
+La section « Limites de l'analyse » est présente dans les trois formats. Elle
+regroupe les limites de base (analyse statique, heuristiques, langages couverts,
+fichiers exclus, absence de preuve), les plafonds configurés, la troncature
+éventuelle, les analyseurs échoués ou ignorés, leurs limites propres et celles
+de SonarQube. Elle est dédupliquée et bornée à 40 entrées ; l'avertissement de
+non-preuve est aussi répété dans l'en-tête du rapport.
+
+Le débit est limité par le scope `report_download`
+(`THROTTLE_REPORT_DOWNLOAD`, `120/hour` par défaut).
+
+## Frontend (phase 7, Partie B)
+
+Le frontend TanStack Start existant a été conservé : mêmes routes, composants,
+styles et interactions. Seule la couche d'accès aux données a changé
+(`src/api/`) ; Supabase et les données de démonstration ne sont plus utilisés.
+
+### Couche API et session
+
+- Types issus du schéma OpenAPI (`src/api/generated/schema.d.ts`,
+  **28 chemins**), client `fetch` typé (`src/api/client.ts`) et hooks React
+  Query (`src/api/hooks.ts`).
+- `VITE_API_URL` (défaut `http://localhost:8000/api`) configure l'API côté
+  navigateur.
+- Jeton d'accès en mémoire uniquement ; refresh token dans `sessionStorage`
+  (portée à l'onglet), rotation et révocation côté backend. Les rafraîchissements
+  concurrents sont dédupliqués (single-flight) ; un `401` déclenche au plus un
+  refresh puis une reprise de la requête. Un refresh invalide vide la session
+  et redirige vers `/login`.
+- Enveloppe d'erreur `{"error":{"code","message","details","request_id"}}`
+  convertie en message utilisateur. Les pages distinguent chargement, vide et
+  erreur, notamment `404` (ressource absente), `409` (rapport non prêt,
+  testing) et `503` (sandbox indisponible).
+- Rapports JSON/HTML/PDF téléchargés par `fetch` avec le Bearer puis
+  enregistrés depuis un blob ; le nom réel vient de `Content-Disposition`.
+- Analyses `202` + polling, imports ZIP `201` / Git `202`, findings avec
+  filtres et favoris, dashboard, historique et testing sont branchés sur
+  l'API réelle.
+- Les fonctions non exposées par le backend (OAuth social, réinitialisation
+  du mot de passe, notifications, thème clair, assistant IA, CI/CD,
+  déploiements) affichent un état explicitement indisponible ; aucune donnée
+  n'est simulée.
+
+### Configuration et Docker
+
+- `frontend/.env.example` : `VITE_API_URL`. Racine : même variable. Backend :
+  `CORS_ALLOWED_ORIGINS` et
+  `CORS_EXPOSE_HEADERS = ["Content-Disposition"]`.
+- Service Compose `frontend` (cible `dev`, Node 24, Vite sur
+  `0.0.0.0:8080`, healthcheck, volume `frontend_node_modules`) ; il démarre
+  après un backend sain.
+- Le build de production cible Cloudflare (`nitro`, preset
+  `cloudflare-module`). Compose sert donc le serveur de développement Vite ;
+  un hébergement de production doit utiliser la cible Cloudflare ou un preset
+  Node.
+- Sous Windows, un redémarrage du service `frontend` peut être nécessaire
+  pour que Vite recharge un module modifié sur le bind mount.
+
+### Écarts frontend/backend et résolutions
+
+| Écart | Résolution |
+| --- | --- |
+| Contenu d'un fichier absent de l'API (éditeur) | Endpoint additif `GET /api/projects/{id}/files/{file_id}/`, testé, schéma mis à jour |
+| `LoginResponse` absent du schéma | Sérialiseur ajouté ; types régénérés |
+| Findings filtrables par une seule catégorie | Une requête par catégorie (`security`, `secrets`) ; mention « affichage limité aux 100 premiers résultats par catégorie » si `next` existe |
+| Aucun finding Reliability sans SonarQube | État vide honnête, aucun mock |
+| `Content-Disposition` non lisible par le navigateur | `CORS_EXPOSE_HEADERS` côté Django ; noms de fichiers réels vérifiés |
+| Découverte de testing projet → `409` même si un framework existe globalement | Message d'erreur réel affiché ; capacités, limites et isolation lues depuis l'API |
+| Modules absents (social, reset, notifications, IA, CI/CD) | États indisponibles explicites, aucun faux succès |
+| Sessions multi-onglets | Refresh token en `sessionStorage`, portée à l'onglet ; mention UI mise à jour |
+| Build Cloudflare incompatible avec un serveur Node Compose | Service `frontend` en mode dev Vite pour le développement local |
+
+## Structure
+
+```text
+.gitlab-ci.yml          pipeline lint, tests, build et sécurité
+.secrets.baseline       baseline detect-secrets audité (faux positifs de test)
+backend/
+  config/settings/      base.py, dev.py, test.py, prod.py
+  common/               erreurs, pagination, logs JSON, masquage, santé
+  accounts/             utilisateurs et authentification
+  projects/             projets, fichiers et imports ZIP/Git
+  ...                   un dossier par module métier
+sandbox/                images des runners de tests isolés
+deploy/k8s/             manifestes Kubernetes (phase 9)
+frontend/               application React 19 / TanStack Start (Vite)
+  src/api/              client typé OpenAPI, hooks React Query
+  src/routes/           pages conservées de l'interface
+  src/test/             tests Vitest de la couche API
+```
+
+Chaque module métier contient `api/`, `services/`, `selectors/`, `tasks.py`,
+`tests/` et `migrations/`. Un module n'importe jamais directement les modèles
+d'un autre module ; ce point est vérifié par un test d'architecture.
+
+## Sécurité
+
+- Aucun secret dans le code, les images ou les logs. Fournir les secrets par
+  variables d'environnement (`.env` local non versionné ; `.env.example` ne
+  contient que des placeholders).
+- Journalisation JSON avec masquage des secrets connus et détectables.
+- Configuration de production stricte (`config.settings.prod`) : clé secrète,
+  hôtes, origines CSRF, HTTPS/HSTS.
+- Le code importé n'est jamais exécuté par Django. Les tests de projet
+  s'exécutent uniquement dans une sandbox Docker jetable, sans réseau, sans
+  socket Docker, sans variable d'environnement de l'hôte, avec une racine en
+  lecture seule et un utilisateur non privilégié.
+- La sortie des tests est masquée (secrets connus et motifs) et bornée avant
+  stockage ; les conteneurs portent un label et sont supprimés dans un
+  `finally`.
+- L'import ZIP/Git et l'analyse statique n'exécutent aucun code du projet ;
+  les analyseurs n'utilisent que des lectures et des analyseurs de syntaxe.
+- L'import SonarQube est en lecture seule : aucune source n'est envoyée,
+  aucun scanner n'est lancé, le jeton n'est fourni que par variable
+  d'environnement et n'apparaît ni dans les réponses API ni dans les logs ;
+  HTTPS et la vérification TLS sont actifs par défaut, les redirections sont
+  refusées.
+- Les valeurs de secrets détectées ne sont jamais stockées dans les findings,
+  les métadonnées d'exécution ou les logs ; seuls des extraits masqués sont
+  exposés.
+- Chaque projet est isolé par propriétaire ; les ressources d'un autre
+  utilisateur répondent `404`.
+- Les rapports sont réservés au propriétaire du projet, non mis en cache
+  (`no-store`) et protégés par `nosniff` ainsi que, pour le HTML, par une CSP
+  sans script. Ils ne sont jamais persistés. Les extraits de secrets restent
+  masqués dans les trois formats.
+- Côté navigateur, le jeton d'accès n'est gardé qu'en mémoire et le refresh
+  token dans `sessionStorage` (portée à l'onglet), sans cookie `httpOnly` :
+  l'API renvoie les jetons en JSON et CORS est sans credentials. La rotation
+  et la révocation limitent la fenêtre d'exposition ; un XSS pourrait toutefois
+  lire le refresh token, ce qui impose une CSP stricte au déploiement.
+
+## Limites connues à ce stade
+
+- Les phases 7 à 9 ne sont pas encore implémentées.
+- La sandbox n'installe aucune dépendance du projet : seuls pytest,
+  pytest-cov, Jest et Vitest sont présents dans les images. Un test important
+  une bibliothèque tierce (ou `node_modules`) échoue ; `npm`/`pip` ne peuvent
+  rien télécharger car le réseau est désactivé. Ajouter un outil impose de
+  reconstruire les images.
+- La découverte ne lit que le `package.json` racine (pas les workspaces ni les
+  `package.json` imbriqués) et au plus 5 000 chemins. Les monorepos et les
+  configurations inhabituelles peuvent ne pas être détectés.
+- Les tests s'exécutent sans les variables d'environnement de l'hôte et avec
+  les fichiers sensibles exclus : les suites qui dépendent de secrets ou de
+  services externes échouent, ce qui est le comportement attendu.
+- La couverture dépend d'un rapport produit par la suite elle-même (par
+  exemple `--cov` dans la configuration pytest) ; elle n'est pas calculée par
+  la plateforme.
+- La sortie conservée est tronquée et masquée ; les motifs de masquage peuvent
+  produire des faux positifs. Le résultat est celui du framework et ne
+  constitue pas une preuve de sécurité du code testé.
+- Le socket Docker est monté dans le conteneur backend/worker en développement
+  pour lancer la sandbox. Un accès au socket équivaut à un accès root à l'hôte :
+  ce montage doit être retiré ou médié par un runner dédié en production
+  (phase 9).
+- Les tests sandbox réels (`-m sandbox`) ne sont pas exécutés par défaut dans
+  la suite ; ils nécessitent un démon Docker et les images locales.
+- Le tableau de bord recalcule ses agrégats à chaque requête, sans cache ; les
+  requêtes sont indexées mais un très grand historique devra être pré-agrégé.
+- Les compteurs « courant » et « historique » ne sont pas comparables entre eux :
+  le premier décrit l'état des dernières analyses, le second un cumul
+  d'observations. Les libellés et le champ `scope` le précisent dans l'API.
+- Les rapports ne concernent qu'une analyse terminée et ses findings stockés ;
+  il n'existe ni export CSV, ni rapport de tableau de bord, ni historique de
+  rapports. Chaque appel produit un instantané à la date de la demande.
+- Le PDF est généré en mémoire, sans file d'attente dédiée : un rapport très
+  volumineux peut consommer CPU et mémoire du processus backend. Le débit est
+  limité par `THROTTLE_REPORT_DOWNLOAD` (120/heure par utilisateur par défaut).
+- Les rapports ne sont ni paginés ni signés : le téléchargement exige un jeton
+  Bearer dans l'en-tête, donc un lien direct sans authentification renvoie
+  `401`.
+- Le HTML est volontairement inerte (pas de JavaScript, pas d'assets) ; il ne
+  fournit ni tri, ni filtre, ni navigation interactive.
+- Le PDF dépend des polices DejaVu de l'image ; la couverture Unicode est celle
+  de ces polices. Les glyphes absents sont remplacés par le moteur PDF.
+- La mise en page PDF n'est pas certifiée PDF/A et n'a pas été testée avec des
+  lecteurs autres que `pdftotext` et ReportLab ; l'impression navigateur du HTML
+  n'a pas été testée manuellement.
+- Les imports sont synchrones pour ZIP et asynchrones pour Git ; le worker doit
+  être redémarré après l'ajout d'une nouvelle tâche Celery.
+- L'analyse statique est heuristique : pas de résolution de types, de flux de
+  données ni de parseur JavaScript complet ; des faux positifs et faux négatifs
+  sont attendus. Semgrep et ESLint sont volontairement désactivés.
+- L'import SonarQube ne lance aucun scanner et n'envoie aucune source : il
+  dépend d'une analyse SonarQube préalable, de son profil de qualité et de sa
+  fraîcheur. Aucun paramètre de branche ou de pull request n'est envoyé ;
+  seule la branche par défaut de l'API est lue. Les hotspots de sécurité ne
+  sont pas interrogés (`/api/hotspots/search` n'est pas utilisé).
+- La compatibilité SonarQube a été vérifiée contre une API HTTP simulée
+  localement et le format documenté, pas contre une instance réelle ni
+  plusieurs versions. Une clé de projet erronée n'est pas validée en amont :
+  selon la version, l'API peut renvoyer une liste vide sans erreur.
+- Aucun proxy sortant, certificat client ou configuration d'entreprise n'est
+  pris en charge pour l'appel SonarQube ; `SONARQUBE_VERIFY_TLS=false` doit
+  rester réservé au développement.
+- `SONARQUBE_URL` est configurée par l'opérateur et peut cibler une instance
+  interne (SonarQube auto-hébergé) : aucune liste d'autorisation d'hôtes ou
+  d'adresses n'est appliquée. Seuls les administrateurs doivent pouvoir
+  modifier cette variable.
+- Les fichiers importés sont stockés tels quels, y compris d'éventuels secrets
+  présents dans le code source ; ils ne sont pas chiffrés au repos à ce stade.
+  Ces valeurs ne sont ni recopiées dans les findings ni journalisées.
+- Les analyseurs s'exécutent dans le worker sans limite CPU/mémoire par
+  exécution ; les limites d'import (taille, nombre de fichiers) bornent l'entrée
+  mais un projet volumineux peut consommer les ressources du worker.
+- La vérification DNS et le clonage Git sont deux résolutions distinctes : une
+  attaque de rebinding DNS reste théoriquement possible. Un proxy sortant
+  épinglé est recommandé en production.
+- La limite de taille du clone Git est contrôlée après le clonage (le délai et
+  la limite par fichier limitent déjà l'exposition disque).
+- L'import ZIP/Git s'exécute dans le conteneur backend/worker, hors sandbox de
+  tests ; le code n'y est jamais importé ni exécuté.
+- Aucun certificat ni proxy d'entreprise n'est configuré par défaut.
+
+## Vérifications exécutées (2026-10-24)
+
+Sur PostgreSQL, dans le conteneur backend :
+
+- `black --check .` : OK
+- `ruff check .` : OK
+- `python manage.py check` : OK
+- `python manage.py makemigrations --check --dry-run` : aucune migration manquante
+- `python manage.py spectacular --file /tmp/schema-check.yml --validate` :
+  schéma valide (27 chemins, aucun avertissement)
+- `docker compose config -q` : OK
+- `pytest -q` : **476 tests passés, 9 ignorés** (PostgreSQL) ; les 9 ignorés
+  sont les tests sandbox réels, exécutés séparément.
+- Tests sandbox réels avec `RUN_SANDBOX_TESTS=1` et `SANDBOX_ENABLED=true` :
+  **9 passés en 16,11 s** — pytest (succès, échec, couverture, délai, aucun
+  test), Jest, Vitest, framework absent, permissions/réseau/secrets/cgroups,
+  nettoyage, et chaîne API → tâche Celery → Docker.
+- Smoke test asynchrone réel, sans Celery eager : utilisateur, projet et deux
+  fichiers créés, `POST` via DRF `APIClient` → `202`, tâche consommée par le
+  worker Redis, exécution `completed` en 853 ms, 2 tests (1 réussi, 1 échoué),
+  `error_code = tests_failed`, 0 conteneur restant (filtre sur le label), puis
+  utilisateur et exécution supprimés (0 ligne). Cette vérification est interne
+  au conteneur backend et n'utilise pas le serveur HTTP externe.
+- Migrations `analysis.0001_initial`, `findings.0001_initial`,
+  `findings.0002_findingfavorite`,
+  `projects.0002_project_sonarqube_project_key` et `testing.0001_initial`
+  appliquées sur la base de développement (`showmigrations testing` : `[X]`).
+- Worker Celery redémarré : `analysis.run_project`, `projects.import_git` et
+  `testing.run_project_tests` enregistrés (`celery -A config inspect
+  registered`).
+- Test HTTP réel (phase 2) : inscription `201`, connexion `200`, import ZIP
+  `201` (2 fichiers), liste des fichiers `200`, suppression `204`.
+- Test HTTP réel Git/Celery (phase 2) : import de `octocat/Spoon-Knife` `202`,
+  puis `completed` avec 3 fichiers (`README.md`, `index.html`, `styles.css`).
+- Test HTTP réel de bout en bout (phase 3) : import ZIP de 4 fichiers `201`,
+  création d'analyse `202`, exécution `completed` en 76 ms, 11 findings produits
+  par les quatre analyseurs, filtres de sévérité `200`, filtre invalide `400`,
+  isolation inter-utilisateurs `404`.
+- Test HTTP réel du tableau de bord (phase 4), sur deux projets et cinq
+  exécutions (3 terminées, 1 échouée, 1 active) : courant `5` findings,
+  historique `7`, tendance `3` exécutions / `7` findings, delta projet `+1`
+  marqué comparable, timeline de `2` analyses, historique filtré `4`
+  exécutions avec pagination, favori ajouté puis filtré (`1`), retiré puis
+  filtré (`0`), isolation d'un autre utilisateur (`0` projet, `404` sur le
+  projet). Les données de test ont été supprimées après vérification.
+- Correction du contrat d'erreur : un `Http404` levé par DRF renvoie désormais
+  `error.code = "not_found"` au lieu de `"api_error"` ; un test unitaire couvre
+  ce cas.
+- Vérification des secrets sur ce test : la clé AWS factice et le secret
+  d'exemple sont absents des réponses API, des findings en base, des
+  métadonnées d'exécution et des logs backend/worker (`grep` : 0 occurrence).
+  Les deux findings de type secret exposent un extrait masqué.
+- Test HTTP réel de l'import SonarQube (phase 5) : instance SonarQube simulée
+  par un serveur HTTP local (aucune instance réelle ni scanner), avec un jeton
+  factice passé uniquement par variable d'environnement. Import ZIP d'un
+  fichier `app.py` (`201`), définition de `sonarqube_project_key` par `PATCH`
+  (`200`), capabilities avec Sonar `enabled`/`available`, un seul appel `GET`
+  `/api/issues/search` avec `componentKeys`, `resolved=false` et Basic auth,
+  analyse `completed`, 1 finding Sonar importé (sévérité `critical`), 1 finding
+  interne, `files_scanned: 1`, jeton absent des réponses capabilities, du
+  détail d'analyse et des findings. Sortie : `PASS sonarqube smoke` avec
+  `sonar_findings: 1`, `critical: 1`, `stub_calls: 1`, `token_absent: true`.
+  Les données et le conteneur de test ont été supprimés après vérification
+  (`accounts_user` et `projects_project` : 0 ligne).
+- Phase 6, tests et image : **36 tests** dans `reports/tests` (générateur,
+  isolation par exécution, limites dynamiques, contrat JSON, en-têtes,
+  échappement HTML, PDF, `404`, `409`, `500`, masquage des secrets). L'image
+  reconstruite contient `reportlab 5.1.0` et les trois fichiers TTF DejaVu
+  (`DejaVuSans.ttf`, `DejaVuSans-Bold.ttf`, `DejaVuSansMono.ttf`). Aucune
+  migration ajoutée : le module `reports` ne persiste aucun modèle.
+- Test HTTP réel des rapports (phase 6), avec deux utilisateurs et le serveur
+  HTTP : import ZIP de 2 fichiers `201`, analyse `completed` en 38 ms avec
+  8 findings, JSON `200` (8 findings, 19 limites), HTML `200` (19 375 octets,
+  `<script>` échappé, CSP et `no-store` actifs), PDF `200` (71 040 octets,
+  `%PDF-`/`%%EOF`, `pdftotext` retrouve « Findings (8) » et « Limites de
+  l'analyse » avec accents), autre utilisateur `404 not_found`, analyse
+  `pending` `409 report_not_ready`, 0 occurrence de la clé factice dans les
+  réponses et les logs. Données de test supprimées : 0 utilisateur et 0 projet
+  de smoke restants.
+
+### Partie B — frontend et smoke E2E (2026-10-25)
+
+Commandes réellement exécutées :
+
+- `npx tsc --noEmit` : OK
+- `npm run lint` : 0 erreur, 10 avertissements `react-refresh` préexistants
+  (exports multiples dans des fichiers UI)
+- `npx vitest run` : **27 tests passés** sur 4 fichiers
+- `npm run build` : OK (client, SSR et Nitro/Cloudflare)
+- `pytest -q` : **480 passés, 9 ignorés** en 34,53 s
+- `ruff check .` : OK ; `black --check .` : 203 fichiers inchangés ;
+  `python manage.py check` : OK
+- `spectacular --validate` : schéma valide, **28 chemins** ;
+  `docker compose config -q` : OK
+
+Parcours navigateur réel (Chrome contrôlé, backend et frontend Compose) :
+
+- Inscription et connexion, import ZIP `201` (3 fichiers), analyse `202` puis
+  `completed`, **15 findings**, dashboard (métriques et timeline), favori
+  (`200`) puis filtre favoris (`1`), page Security (9 findings ; Medium +
+  favoris → 0).
+- Rapports avec Bearer : JSON 13 746 octets, HTML 24 836 octets contenant les
+  limites, PDF 73 496 octets commençant par `%PDF` ; noms de fichiers issus de
+  `Content-Disposition` (`rapport-e2e-projet-436b1984.*`), en-tête CORS
+  `access-control-expose-headers: Content-Disposition` vérifié par `curl`.
+- Refresh invalide → `401` → redirection `/login`, puis reconnexion réussie.
+- Testing sur un second projet (pytest détecté) : `POST` `202`, polling,
+  `completed` **2/2 réussis**, exit code 0, 1,1 s, sortie `2 passed` affichée,
+  sandbox active. Un clic instrumenté a produit **1 clic et 1 POST** ; les
+  exécutions supplémentaires observées pendant l'automatisation n'ont pas été
+  reproduites.
+- Copie de connexion vérifiée après redémarrage du service frontend :
+  « You stay signed in for this browser tab. » (le serveur Vite servait encore
+  l'ancien module avant ce redémarrage).
+- Nettoyage : utilisateur E2E et deux projets supprimés ; contrôles après
+  suppression : `0` utilisateur, `0` projet, `0` test run, `0` finding
+  résiduel ; fixtures `.tmp` supprimées.
+
+Non vérifié à ce stade : exécution de la pipeline GitLab CI sur une instance
+GitLab (le YAML et son schéma ont été validés localement, ainsi que les
+commandes équivalentes ; voir la section Intégration continue),
+dépôts Git privés (volontairement non pris en charge), exécution réelle de
+Semgrep/ESLint (désactivés), import contre une instance SonarQube réelle,
+lancement d'un SonarScanner, hotspots et branches SonarQube, résistance de la
+sandbox à des tentatives d'évasion non couvertes par les tests (seules les
+propriétés listées sont vérifiées), comportement sous charge aux limites de
+fichiers/octets, exécution derrière un runner isolé sans socket Docker, scan
+des images (phase 9), rendu PDF de rapports volumineux (plafonnés à 500
+findings), conformité PDF/A, accessibilité et impression navigateur des
+rapports, couverture Unicode au-delà des polices DejaVu, téléchargements
+concurrents, import Git via l'interface navigateur (l'import ZIP a été validé
+en E2E ; l'import Git reste vérifié côté backend), déploiement de production du
+frontend (build Cloudflare ; Compose utilise le serveur de développement),
+comportement réel en cas de XSS vis-à-vis du refresh token en `sessionStorage`,
+assistant IA (désactivé par défaut), Kubernetes et durcissement final
+(phase 9).
+
+## Licence
+
+À définir par le propriétaire du projet.

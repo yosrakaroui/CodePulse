@@ -1,0 +1,39 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = ["migrations", "staticfiles", ".venv"]
+fix = false
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "DJ", "S"]
+ignore = ["S105", "S106"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101", "S105", "S106", "S108", "S311", "S603", "S607"]
+"**/migrations/*" = ["E501", "I001"]
+"projects/services/git_import.py" = ["S404", "S603", "S607"]
+# La CLI Docker est le seul exécutable lancé ; les arguments sont construits à
+# partir d'une allowlist de frameworks, sans entrée utilisateur.
+"testing/services/sandbox.py" = ["S108", "S603", "S607"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+[tool.black]
+line-length = 100
+target-version = ["py312"]
+extend-exclude = "/migrations/"
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.test"
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-ra --strict-markers --strict-config"
+testpaths = ["."]
+markers = [
+    "sandbox: requires a working Docker daemon and built sandbox images",
+    "slow: long-running test",
+]

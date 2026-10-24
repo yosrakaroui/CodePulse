@@ -1,0 +1,2958 @@
+openapi: 3.0.3
+info:
+  title: CodePulseAI API
+  version: 0.1.0-dev
+  description: Analyse statique et qualité du code. Les findings sont des motifs heuristiques
+    à vérifier, pas des vulnérabilités confirmées.
+paths:
+  /api/analyses/{id}/:
+    get:
+      operationId: analyses_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - analyses
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisRun'
+          description: ''
+  /api/analyses/{id}/report/:
+    get:
+      operationId: analyses_report_retrieve
+      summary: Rapport d'analyse au format JSON
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - analyses
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportError'
+          description: ''
+        '500':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportError'
+          description: ''
+  /api/analyses/{id}/report.html:
+    get:
+      operationId: analyses_report.html_retrieve
+      summary: Rapport d'analyse au format HTML
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - analyses
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            text/html:
+              schema:
+                type: string
+          description: Rapport HTML autonome, sans ressource externe.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportError'
+          description: ''
+        '500':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportError'
+          description: ''
+  /api/analyses/{id}/report.pdf:
+    get:
+      operationId: analyses_report.pdf_retrieve
+      summary: Rapport d'analyse au format PDF
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - analyses
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: Rapport PDF généré localement, sans service externe.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportError'
+          description: ''
+        '500':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportError'
+          description: ''
+  /api/analysis/capabilities/:
+    get:
+      operationId: analysis_capabilities_retrieve
+      tags:
+      - analysis
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisCapabilities'
+          description: ''
+  /api/auth/login/:
+    post:
+      operationId: auth_login_create
+      description: |-
+        Takes a set of user credentials and returns an access and refresh JSON web
+        token pair to prove the authentication of those credentials.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+          description: ''
+  /api/auth/logout/:
+    post:
+      operationId: auth_logout_create
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/auth/me/:
+    get:
+      operationId: auth_me_retrieve
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+    patch:
+      operationId: auth_me_partial_update
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUserRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedUserRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedUserRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/auth/refresh/:
+    post:
+      operationId: auth_refresh_create
+      description: |-
+        Takes a refresh type JSON web token and returns an access type JSON web
+        token if the refresh token is valid.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenRefresh'
+          description: ''
+  /api/auth/register/:
+    post:
+      operationId: auth_register_create
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/dashboard/:
+    get:
+      operationId: dashboard_retrieve
+      parameters:
+      - in: query
+        name: recent
+        schema:
+          type: integer
+          maximum: 50
+          minimum: 1
+          default: 10
+      - in: query
+        name: trend_days
+        schema:
+          type: integer
+          maximum: 90
+          minimum: 7
+          default: 30
+      tags:
+      - dashboard
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardOverview'
+          description: ''
+  /api/dashboard/history/:
+    get:
+      operationId: dashboard_history_retrieve
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: project
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: status
+        schema:
+          enum:
+          - pending
+          - running
+          - completed
+          - failed
+          type: string
+          minLength: 1
+        description: |-
+          * `pending` - En attente
+          * `running` - En cours
+          * `completed` - Terminée
+          * `failed` - Échouée
+      tags:
+      - dashboard
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardHistoryPage'
+          description: ''
+  /api/findings/{id}/:
+    get:
+      operationId: findings_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - findings
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Finding'
+          description: ''
+  /api/findings/{id}/favorite/:
+    post:
+      operationId: findings_favorite_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - findings
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FindingFavorite'
+          description: ''
+    delete:
+      operationId: findings_favorite_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - findings
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FindingFavorite'
+          description: ''
+  /api/health/live/:
+    get:
+      operationId: health_live_retrieve
+      tags:
+      - health
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthLive'
+          description: ''
+  /api/health/ready/:
+    get:
+      operationId: health_ready_retrieve
+      tags:
+      - health
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReady'
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReady'
+          description: ''
+  /api/projects/:
+    get:
+      operationId: projects_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: Un numéro de page de l'ensemble des résultats.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      tags:
+      - projects
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedProjectList'
+          description: ''
+    post:
+      operationId: projects_create
+      tags:
+      - projects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ProjectRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProjectRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+          description: ''
+  /api/projects/{id}/:
+    get:
+      operationId: projects_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - projects
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+          description: ''
+    patch:
+      operationId: projects_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - projects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedProjectRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedProjectRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedProjectRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+          description: ''
+    delete:
+      operationId: projects_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - projects
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/projects/{id}/files/:
+    get:
+      operationId: projects_files_list
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - name: page
+        required: false
+        in: query
+        description: Un numéro de page de l'ensemble des résultats.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      tags:
+      - projects
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedProjectFileList'
+          description: ''
+  /api/projects/{id}/files/{file_id}/:
+    get:
+      operationId: projects_files_retrieve
+      parameters:
+      - in: path
+        name: file_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - projects
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectFileContent'
+          description: ''
+  /api/projects/{project_id}/analyses/:
+    get:
+      operationId: projects_analyses_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: Un numéro de page de l'ensemble des résultats.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      - in: path
+        name: project_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - projects
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAnalysisRunList'
+          description: ''
+    post:
+      operationId: projects_analyses_create
+      parameters:
+      - in: path
+        name: project_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - projects
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisRun'
+          description: ''
+  /api/projects/{project_id}/dashboard/:
+    get:
+      operationId: projects_dashboard_retrieve
+      parameters:
+      - in: path
+        name: project_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: timeline
+        schema:
+          type: integer
+          maximum: 50
+          minimum: 1
+          default: 20
+      tags:
+      - projects
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDashboard'
+          description: ''
+  /api/projects/{project_id}/findings/:
+    get:
+      operationId: projects_findings_list
+      parameters:
+      - in: query
+        name: analyzer
+        schema:
+          type: string
+          maxLength: 32
+      - in: query
+        name: category
+        schema:
+          enum:
+          - security
+          - secrets
+          - quality
+          - maintainability
+          - reliability
+          type: string
+          minLength: 1
+        description: |-
+          * `security` - Sécurité
+          * `secrets` - Secrets
+          * `quality` - Qualité
+          * `maintainability` - Maintenabilité
+          * `reliability` - Fiabilité
+      - in: query
+        name: favorites
+        schema:
+          type: boolean
+          default: false
+      - in: query
+        name: include_history
+        schema:
+          type: boolean
+          default: false
+      - name: page
+        required: false
+        in: query
+        description: Un numéro de page de l'ensemble des résultats.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      - in: path
+        name: project_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 200
+      - in: query
+        name: run
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: severity
+        schema:
+          enum:
+          - critical
+          - high
+          - medium
+          - low
+          - info
+          type: string
+          minLength: 1
+        description: |-
+          * `critical` - Critique
+          * `high` - Élevée
+          * `medium` - Moyenne
+          * `low` - Faible
+          * `info` - Information
+      tags:
+      - projects
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedFindingList'
+          description: ''
+  /api/projects/{project_id}/test-runs/:
+    get:
+      operationId: projects_test_runs_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: Un numéro de page de l'ensemble des résultats.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      - in: path
+        name: project_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - projects
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTestRunListList'
+          description: ''
+    post:
+      operationId: projects_test_runs_create
+      parameters:
+      - in: path
+        name: project_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - projects
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRunList'
+          description: ''
+  /api/projects/import/git/:
+    post:
+      operationId: projects_import_git_create
+      tags:
+      - projects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GitImportRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GitImportRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GitImportRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+          description: ''
+  /api/projects/import/zip/:
+    post:
+      operationId: projects_import_zip_create
+      tags:
+      - projects
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ZipImportRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ZipImportRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+          description: ''
+  /api/test-runs/{id}/:
+    get:
+      operationId: test_runs_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - test-runs
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRunDetail'
+          description: ''
+  /api/testing/capabilities/:
+    get:
+      operationId: testing_capabilities_retrieve
+      tags:
+      - testing
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestCapabilities'
+          description: ''
+components:
+  schemas:
+    AnalysisCapabilities:
+      type: object
+      properties:
+        analyzers:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalyzerCapability'
+        enabled_analyzers:
+          type: array
+          items:
+            type: string
+        limits:
+          type: object
+          additionalProperties: {}
+        execution:
+          type: object
+          additionalProperties: {}
+        disclaimer:
+          type: string
+      required:
+      - analyzers
+      - disclaimer
+      - enabled_analyzers
+      - execution
+      - limits
+    AnalysisRun:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        project_id:
+          type: string
+          format: uuid
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+          title: État
+        analyzer_status:
+          readOnly: true
+          title: État des analyseurs
+        severity_counts:
+          readOnly: true
+          title: Comptes par sévérité
+        warnings:
+          readOnly: true
+          title: Avertissements
+        files_scanned:
+          type: integer
+          readOnly: true
+          title: Fichiers analysés
+        findings_count:
+          type: integer
+          readOnly: true
+          title: Findings
+        truncated:
+          type: boolean
+          readOnly: true
+          title: Résultats tronqués
+        error:
+          type: string
+          readOnly: true
+          title: Erreur
+        duration_ms:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Durée en ms
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        started_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - analyzer_status
+      - completed_at
+      - created_at
+      - duration_ms
+      - error
+      - files_scanned
+      - findings_count
+      - id
+      - project_id
+      - severity_counts
+      - started_at
+      - status
+      - truncated
+      - warnings
+    AnalyzerCapability:
+      type: object
+      properties:
+        name:
+          type: string
+        label:
+          type: string
+        description:
+          type: string
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        enabled:
+          type: boolean
+        available:
+          type: boolean
+        languages:
+          type: array
+          items:
+            type: string
+        applies_to_all_files:
+          type: boolean
+        requires_network:
+          type: boolean
+        executes_project_code:
+          type: boolean
+        version:
+          type: string
+          nullable: true
+        limitations:
+          type: array
+          items:
+            type: string
+        reason:
+          type: string
+      required:
+      - applies_to_all_files
+      - available
+      - description
+      - enabled
+      - executes_project_code
+      - kind
+      - label
+      - languages
+      - limitations
+      - name
+      - reason
+      - requires_network
+      - version
+    CurrentOverview:
+      type: object
+      properties:
+        scope:
+          type: string
+        analyzed_projects:
+          type: integer
+        findings_total:
+          type: integer
+        severity_counts:
+          $ref: '#/components/schemas/SeverityCounts'
+        category_counts:
+          type: object
+          additionalProperties:
+            type: integer
+        analyzer_counts:
+          type: object
+          additionalProperties:
+            type: integer
+        files_scanned:
+          type: integer
+        last_completed_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - analyzed_projects
+      - analyzer_counts
+      - category_counts
+      - files_scanned
+      - findings_total
+      - last_completed_at
+      - scope
+      - severity_counts
+    DashboardDelta:
+      type: object
+      properties:
+        basis:
+          type: string
+        findings:
+          type: integer
+        severity:
+          $ref: '#/components/schemas/SeverityCounts'
+        comparable:
+          type: boolean
+        note:
+          type: string
+      required:
+      - basis
+      - comparable
+      - findings
+      - note
+      - severity
+    DashboardHistoryPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        summary:
+          $ref: '#/components/schemas/DashboardHistorySummary'
+        filters:
+          type: object
+          additionalProperties: {}
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardHistoryRun'
+      required:
+      - count
+      - filters
+      - next
+      - previous
+      - results
+      - summary
+    DashboardHistoryRun:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        project_id:
+          type: string
+          format: uuid
+          readOnly: true
+        project_name:
+          type: string
+          readOnly: true
+        status:
+          type: string
+          readOnly: true
+        findings_count:
+          type: integer
+          readOnly: true
+        severity_counts:
+          type: object
+          additionalProperties: {}
+          readOnly: true
+        files_scanned:
+          type: integer
+          readOnly: true
+        duration_ms:
+          type: integer
+          readOnly: true
+          nullable: true
+        truncated:
+          type: boolean
+          readOnly: true
+        error:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        completed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - completed_at
+      - created_at
+      - duration_ms
+      - error
+      - files_scanned
+      - findings_count
+      - id
+      - project_id
+      - project_name
+      - severity_counts
+      - status
+      - truncated
+    DashboardHistorySummary:
+      type: object
+      properties:
+        runs_total:
+          type: integer
+        completed_runs:
+          type: integer
+        failed_runs:
+          type: integer
+        active_runs:
+          type: integer
+        findings_observed:
+          type: integer
+        severity_counts:
+          $ref: '#/components/schemas/SeverityCounts'
+        files_scanned:
+          type: integer
+        first_completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_completed_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - active_runs
+      - completed_runs
+      - failed_runs
+      - files_scanned
+      - findings_observed
+      - first_completed_at
+      - last_completed_at
+      - runs_total
+      - severity_counts
+    DashboardOverview:
+      type: object
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+        projects:
+          $ref: '#/components/schemas/ProjectCounts'
+        current:
+          $ref: '#/components/schemas/CurrentOverview'
+        history:
+          $ref: '#/components/schemas/HistoryOverview'
+        recent_runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunSummary'
+        trend:
+          $ref: '#/components/schemas/Trend'
+        notes:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+      - current
+      - generated_at
+      - history
+      - notes
+      - projects
+      - recent_runs
+      - trend
+    Finding:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        project_id:
+          type: string
+          format: uuid
+          readOnly: true
+        analysis_run_id:
+          type: string
+          format: uuid
+          readOnly: true
+        analyzer:
+          type: string
+          readOnly: true
+          title: Analyseur
+        rule_id:
+          type: string
+          readOnly: true
+          title: Règle
+        category:
+          allOf:
+          - $ref: '#/components/schemas/FindingCategoryEnum'
+          readOnly: true
+          title: Catégorie
+        severity:
+          allOf:
+          - $ref: '#/components/schemas/FindingSeverityEnum'
+          readOnly: true
+          title: Sévérité
+        confidence:
+          allOf:
+          - $ref: '#/components/schemas/FindingConfidenceEnum'
+          readOnly: true
+          title: Confiance
+        title:
+          type: string
+          readOnly: true
+          title: Titre
+        message:
+          type: string
+          readOnly: true
+        remediation:
+          type: string
+          readOnly: true
+          title: Recommandation
+        file_path:
+          type: string
+          readOnly: true
+          title: Chemin
+        line_start:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Ligne de début
+        line_end:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Ligne de fin
+        column_start:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Colonne de début
+        evidence:
+          type: string
+          readOnly: true
+          title: Extrait masqué
+        metadata:
+          readOnly: true
+          title: Métadonnées
+        is_favorite:
+          type: boolean
+          readOnly: true
+          default: false
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - analysis_run_id
+      - analyzer
+      - category
+      - column_start
+      - confidence
+      - created_at
+      - evidence
+      - file_path
+      - id
+      - is_favorite
+      - line_end
+      - line_start
+      - message
+      - metadata
+      - project_id
+      - remediation
+      - rule_id
+      - severity
+      - title
+    FindingCategoryEnum:
+      enum:
+      - security
+      - secrets
+      - quality
+      - maintainability
+      - reliability
+      type: string
+      description: |-
+        * `security` - Sécurité
+        * `secrets` - Secrets
+        * `quality` - Qualité
+        * `maintainability` - Maintenabilité
+        * `reliability` - Fiabilité
+    FindingConfidenceEnum:
+      enum:
+      - high
+      - medium
+      - low
+      type: string
+      description: |-
+        * `high` - Élevée
+        * `medium` - Moyenne
+        * `low` - Faible
+    FindingFavorite:
+      type: object
+      properties:
+        finding_id:
+          type: string
+          format: uuid
+        is_favorite:
+          type: boolean
+      required:
+      - finding_id
+      - is_favorite
+    FindingSeverityEnum:
+      enum:
+      - critical
+      - high
+      - medium
+      - low
+      - info
+      type: string
+      description: |-
+        * `critical` - Critique
+        * `high` - Élevée
+        * `medium` - Moyenne
+        * `low` - Faible
+        * `info` - Information
+    FrameworkEnum:
+      enum:
+      - pytest
+      - jest
+      - vitest
+      type: string
+      description: |-
+        * `pytest` - pytest
+        * `jest` - Jest
+        * `vitest` - Vitest
+    GitImportRequest:
+      type: object
+      properties:
+        url:
+          type: string
+          minLength: 1
+          maxLength: 2048
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 2000
+      required:
+      - url
+    HealthCheck:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+      - status
+    HealthLive:
+      type: object
+      properties:
+        status:
+          type: string
+        version:
+          type: string
+      required:
+      - status
+      - version
+    HealthReady:
+      type: object
+      properties:
+        status:
+          type: string
+        checks:
+          $ref: '#/components/schemas/ReadinessChecks'
+        version:
+          type: string
+      required:
+      - checks
+      - status
+      - version
+    HistoryOverview:
+      type: object
+      properties:
+        scope:
+          type: string
+        runs_total:
+          type: integer
+        completed_runs:
+          type: integer
+        failed_runs:
+          type: integer
+        active_runs:
+          type: integer
+        findings_observed:
+          type: integer
+        severity_counts:
+          $ref: '#/components/schemas/SeverityCounts'
+        files_scanned:
+          type: integer
+        first_completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_completed_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - active_runs
+      - completed_runs
+      - failed_runs
+      - files_scanned
+      - findings_observed
+      - first_completed_at
+      - last_completed_at
+      - runs_total
+      - scope
+      - severity_counts
+    ImportStatusEnum:
+      enum:
+      - pending
+      - running
+      - completed
+      - failed
+      type: string
+      description: |-
+        * `pending` - En attente
+        * `running` - En cours
+        * `completed` - Terminé
+        * `failed` - Échoué
+    KindEnum:
+      enum:
+      - builtin
+      - external
+      type: string
+      description: |-
+        * `builtin` - builtin
+        * `external` - external
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          writeOnly: true
+          minLength: 1
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - email
+      - password
+    LoginResponse:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+          readOnly: true
+        user:
+          allOf:
+          - $ref: '#/components/schemas/User'
+          readOnly: true
+      required:
+      - access
+      - refresh
+      - user
+    LogoutRequest:
+      type: object
+      properties:
+        refresh:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - refresh
+    PaginatedAnalysisRunList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalysisRun'
+    PaginatedFindingList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Finding'
+    PaginatedProjectFileList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectFile'
+    PaginatedProjectList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Project'
+    PaginatedTestRunListList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestRunList'
+    PatchedProjectRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          title: Nom
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 2000
+        sonarqube_project_key:
+          title: Clé de projet SonarQube
+          oneOf:
+          - type: string
+            pattern: ^[A-Za-z0-9_.:-]+$
+            maxLength: 400
+          - type: string
+            maxLength: 0
+    PatchedUserRequest:
+      type: object
+      properties:
+        display_name:
+          type: string
+          title: Nom affiché
+          maxLength: 150
+    Project:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          title: Nom
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 2000
+        source_type:
+          allOf:
+          - $ref: '#/components/schemas/SourceTypeEnum'
+          readOnly: true
+          title: Type de source
+        source_url:
+          type: string
+          readOnly: true
+          title: URL source assainie
+        import_status:
+          allOf:
+          - $ref: '#/components/schemas/ImportStatusEnum'
+          readOnly: true
+          title: État de l'import
+        import_error:
+          type: string
+          readOnly: true
+          title: Erreur d'import
+        sonarqube_project_key:
+          title: Clé de projet SonarQube
+          oneOf:
+          - type: string
+            pattern: ^[A-Za-z0-9_.:-]+$
+            maxLength: 400
+          - type: string
+            maxLength: 0
+        files_count:
+          type: integer
+          readOnly: true
+        skipped_files_count:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - files_count
+      - id
+      - import_error
+      - import_status
+      - name
+      - skipped_files_count
+      - source_type
+      - source_url
+      - updated_at
+    ProjectBrief:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        source_type:
+          type: string
+        import_status:
+          type: string
+        files_count:
+          type: integer
+        skipped_files_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+      - created_at
+      - description
+      - files_count
+      - id
+      - import_status
+      - name
+      - skipped_files_count
+      - source_type
+      - updated_at
+    ProjectCounts:
+      type: object
+      properties:
+        total:
+          type: integer
+        ready:
+          type: integer
+        importing:
+          type: integer
+        failed:
+          type: integer
+        analyzed:
+          type: integer
+        unanalyzed:
+          type: integer
+      required:
+      - analyzed
+      - failed
+      - importing
+      - ready
+      - total
+      - unanalyzed
+    ProjectDashboard:
+      type: object
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+        project:
+          $ref: '#/components/schemas/ProjectBrief'
+        active_run:
+          allOf:
+          - $ref: '#/components/schemas/RunSummary'
+          nullable: true
+        latest_completed_run:
+          allOf:
+          - $ref: '#/components/schemas/RunDetail'
+          nullable: true
+        previous_completed_run:
+          allOf:
+          - $ref: '#/components/schemas/RunComparison'
+          nullable: true
+        delta:
+          allOf:
+          - $ref: '#/components/schemas/DashboardDelta'
+          nullable: true
+        history:
+          $ref: '#/components/schemas/ProjectHistory'
+        notes:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+      - active_run
+      - delta
+      - generated_at
+      - history
+      - latest_completed_run
+      - notes
+      - previous_completed_run
+      - project
+    ProjectFile:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        path:
+          type: string
+          readOnly: true
+          title: Chemin
+        language:
+          type: string
+          readOnly: true
+          title: Langage
+        size:
+          type: integer
+          readOnly: true
+          title: Taille en octets
+        sha256:
+          type: string
+          readOnly: true
+          title: Empreinte SHA-256
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - language
+      - path
+      - sha256
+      - size
+    ProjectFileContent:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        path:
+          type: string
+          readOnly: true
+          title: Chemin
+        language:
+          type: string
+          readOnly: true
+          title: Langage
+        size:
+          type: integer
+          readOnly: true
+          title: Taille en octets
+        sha256:
+          type: string
+          readOnly: true
+          title: Empreinte SHA-256
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        content:
+          type: string
+          readOnly: true
+          title: Contenu
+      required:
+      - content
+      - created_at
+      - id
+      - language
+      - path
+      - sha256
+      - size
+    ProjectHistory:
+      type: object
+      properties:
+        scope:
+          type: string
+        runs_total:
+          type: integer
+        completed_runs:
+          type: integer
+        failed_runs:
+          type: integer
+        active_runs:
+          type: integer
+        findings_observed:
+          type: integer
+        severity_counts:
+          $ref: '#/components/schemas/SeverityCounts'
+        files_scanned:
+          type: integer
+        first_completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunSummary'
+      required:
+      - active_runs
+      - completed_runs
+      - failed_runs
+      - files_scanned
+      - findings_observed
+      - first_completed_at
+      - last_completed_at
+      - runs_total
+      - scope
+      - severity_counts
+      - timeline
+    ProjectRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          title: Nom
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 2000
+        sonarqube_project_key:
+          title: Clé de projet SonarQube
+          oneOf:
+          - type: string
+            pattern: ^[A-Za-z0-9_.:-]+$
+            maxLength: 400
+          - type: string
+            maxLength: 0
+      required:
+      - name
+    ReadinessChecks:
+      type: object
+      properties:
+        database:
+          $ref: '#/components/schemas/HealthCheck'
+        redis:
+          $ref: '#/components/schemas/HealthCheck'
+      required:
+      - database
+      - redis
+    RegisterRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+        display_name:
+          type: string
+          maxLength: 150
+      required:
+      - email
+      - password
+    Report:
+      type: object
+      properties:
+        schema_version:
+          type: string
+        generated_at:
+          type: string
+          format: date-time
+        project:
+          $ref: '#/components/schemas/ReportProject'
+        analysis:
+          $ref: '#/components/schemas/ReportAnalysis'
+        summary:
+          $ref: '#/components/schemas/ReportSummary'
+        findings:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportFinding'
+        limitations:
+          $ref: '#/components/schemas/ReportLimitations'
+      required:
+      - analysis
+      - findings
+      - generated_at
+      - limitations
+      - project
+      - schema_version
+      - summary
+    ReportAnalysis:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        status_label:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        duration_ms:
+          type: integer
+          nullable: true
+        files_scanned:
+          type: integer
+        truncated:
+          type: boolean
+        error:
+          type: string
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        analyzer_status:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties: {}
+      required:
+      - analyzer_status
+      - completed_at
+      - created_at
+      - duration_ms
+      - error
+      - files_scanned
+      - id
+      - started_at
+      - status
+      - status_label
+      - truncated
+      - warnings
+    ReportAnalysisLimits:
+      type: object
+      properties:
+        max_findings:
+          type: integer
+        max_findings_per_file:
+          type: integer
+        max_warnings:
+          type: integer
+        max_evidence_chars:
+          type: integer
+      required:
+      - max_evidence_chars
+      - max_findings
+      - max_findings_per_file
+      - max_warnings
+    ReportBreakdown:
+      type: object
+      properties:
+        value:
+          type: string
+        label:
+          type: string
+        count:
+          type: integer
+      required:
+      - count
+      - label
+      - value
+    ReportError:
+      type: object
+      properties:
+        error:
+          $ref: '#/components/schemas/ReportErrorDetail'
+      required:
+      - error
+    ReportErrorDetail:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          nullable: true
+        request_id:
+          type: string
+      required:
+      - code
+      - details
+      - message
+      - request_id
+    ReportFinding:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        analyzer:
+          type: string
+        rule_id:
+          type: string
+        category:
+          $ref: '#/components/schemas/ReportFindingCategoryEnum'
+        category_label:
+          type: string
+        severity:
+          $ref: '#/components/schemas/ReportFindingSeverityEnum'
+        severity_label:
+          type: string
+        confidence:
+          $ref: '#/components/schemas/ReportFindingConfidenceEnum'
+        confidence_label:
+          type: string
+        title:
+          type: string
+        message:
+          type: string
+        remediation:
+          type: string
+        file_path:
+          type: string
+        line_start:
+          type: integer
+          nullable: true
+        line_end:
+          type: integer
+          nullable: true
+        column_start:
+          type: integer
+          nullable: true
+        evidence:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: {}
+      required:
+      - analyzer
+      - category
+      - category_label
+      - column_start
+      - confidence
+      - confidence_label
+      - evidence
+      - file_path
+      - id
+      - line_end
+      - line_start
+      - message
+      - metadata
+      - remediation
+      - rule_id
+      - severity
+      - severity_label
+      - title
+    ReportFindingCategoryEnum:
+      enum:
+      - security
+      - secrets
+      - quality
+      - maintainability
+      - reliability
+      type: string
+      description: |-
+        * `security` - security
+        * `secrets` - secrets
+        * `quality` - quality
+        * `maintainability` - maintainability
+        * `reliability` - reliability
+    ReportFindingConfidenceEnum:
+      enum:
+      - high
+      - medium
+      - low
+      type: string
+      description: |-
+        * `high` - high
+        * `medium` - medium
+        * `low` - low
+    ReportFindingSeverityEnum:
+      enum:
+      - critical
+      - high
+      - medium
+      - low
+      - info
+      type: string
+      description: |-
+        * `critical` - critical
+        * `high` - high
+        * `medium` - medium
+        * `low` - low
+        * `info` - info
+    ReportLimitations:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: string
+        disclaimer:
+          type: string
+        scope:
+          type: string
+        generated_on_demand:
+          type: boolean
+        analysis_limits:
+          $ref: '#/components/schemas/ReportAnalysisLimits'
+      required:
+      - analysis_limits
+      - disclaimer
+      - generated_on_demand
+      - items
+      - scope
+    ReportProject:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        source_type:
+          type: string
+        files_count:
+          type: integer
+        import_status:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - created_at
+      - description
+      - files_count
+      - id
+      - import_status
+      - name
+      - source_type
+    ReportSummary:
+      type: object
+      properties:
+        findings_total:
+          type: integer
+        files_with_findings:
+          type: integer
+        severity_counts:
+          type: object
+          additionalProperties:
+            type: integer
+        severity_breakdown:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportBreakdown'
+        category_counts:
+          type: object
+          additionalProperties:
+            type: integer
+        category_breakdown:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportBreakdown'
+        analyzer_counts:
+          type: object
+          additionalProperties:
+            type: integer
+        top_files:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportTopFile'
+      required:
+      - analyzer_counts
+      - category_breakdown
+      - category_counts
+      - files_with_findings
+      - findings_total
+      - severity_breakdown
+      - severity_counts
+      - top_files
+    ReportTopFile:
+      type: object
+      properties:
+        file_path:
+          type: string
+        count:
+          type: integer
+      required:
+      - count
+      - file_path
+    RunComparison:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        findings_count:
+          type: integer
+        severity_counts:
+          $ref: '#/components/schemas/SeverityCounts'
+        files_scanned:
+          type: integer
+        truncated:
+          type: boolean
+      required:
+      - completed_at
+      - files_scanned
+      - findings_count
+      - id
+      - severity_counts
+      - truncated
+    RunDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        project_name:
+          type: string
+        status:
+          type: string
+        findings_count:
+          type: integer
+        severity_counts:
+          $ref: '#/components/schemas/SeverityCounts'
+        files_scanned:
+          type: integer
+        duration_ms:
+          type: integer
+          nullable: true
+        truncated:
+          type: boolean
+        error:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        category_counts:
+          type: object
+          additionalProperties:
+            type: integer
+        analyzer_counts:
+          type: object
+          additionalProperties:
+            type: integer
+        top_files:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopFile'
+      required:
+      - analyzer_counts
+      - category_counts
+      - completed_at
+      - created_at
+      - duration_ms
+      - error
+      - files_scanned
+      - findings_count
+      - id
+      - project_id
+      - project_name
+      - severity_counts
+      - started_at
+      - status
+      - top_files
+      - truncated
+    RunSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        project_name:
+          type: string
+        status:
+          type: string
+        findings_count:
+          type: integer
+        severity_counts:
+          $ref: '#/components/schemas/SeverityCounts'
+        files_scanned:
+          type: integer
+        duration_ms:
+          type: integer
+          nullable: true
+        truncated:
+          type: boolean
+        error:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - completed_at
+      - created_at
+      - duration_ms
+      - error
+      - files_scanned
+      - findings_count
+      - id
+      - project_id
+      - project_name
+      - severity_counts
+      - started_at
+      - status
+      - truncated
+    SeverityCounts:
+      type: object
+      properties:
+        critical:
+          type: integer
+          default: 0
+        high:
+          type: integer
+          default: 0
+        medium:
+          type: integer
+          default: 0
+        low:
+          type: integer
+          default: 0
+        info:
+          type: integer
+          default: 0
+    SourceTypeEnum:
+      enum:
+      - manual
+      - zip
+      - git
+      type: string
+      description: |-
+        * `manual` - Manuel
+        * `zip` - Archive ZIP
+        * `git` - Dépôt Git
+    StatusEnum:
+      enum:
+      - pending
+      - running
+      - completed
+      - failed
+      type: string
+      description: |-
+        * `pending` - En attente
+        * `running` - En cours
+        * `completed` - Terminée
+        * `failed` - Échouée
+    TestCapabilities:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        available:
+          type: boolean
+        frameworks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestFrameworkCapability'
+        limits:
+          type: object
+          additionalProperties: {}
+        isolation:
+          type: object
+          additionalProperties: {}
+        disclaimer:
+          type: string
+      required:
+      - available
+      - disclaimer
+      - enabled
+      - frameworks
+      - isolation
+      - limits
+    TestFrameworkCapability:
+      type: object
+      properties:
+        name:
+          type: string
+        label:
+          type: string
+        language:
+          type: string
+        image:
+          type: string
+        command:
+          type: string
+        available:
+          type: boolean
+        reason:
+          type: string
+      required:
+      - available
+      - command
+      - image
+      - label
+      - language
+      - name
+      - reason
+    TestRunDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        project_id:
+          type: string
+          format: uuid
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+          title: État
+        framework:
+          allOf:
+          - $ref: '#/components/schemas/FrameworkEnum'
+          readOnly: true
+        command:
+          type: string
+          readOnly: true
+          title: Commande allowlistée
+        exit_code:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Code de sortie
+        total:
+          type: integer
+          readOnly: true
+          title: Tests
+        passed:
+          type: integer
+          readOnly: true
+          title: Réussis
+        failed:
+          type: integer
+          readOnly: true
+          title: Échoués
+        skipped:
+          type: integer
+          readOnly: true
+          title: Ignorés
+        errors:
+          type: integer
+          readOnly: true
+          title: Erreurs
+        duration_ms:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Durée en ms
+        timed_out:
+          type: boolean
+          readOnly: true
+          title: Délai dépassé
+        coverage_percent:
+          type: number
+          format: double
+          readOnly: true
+          nullable: true
+        warnings:
+          readOnly: true
+          title: Avertissements
+        error_code:
+          type: string
+          readOnly: true
+          title: Code erreur
+        error:
+          type: string
+          readOnly: true
+          title: Erreur
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        started_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        output:
+          type: string
+          readOnly: true
+          title: Sortie assainie
+      required:
+      - command
+      - completed_at
+      - coverage_percent
+      - created_at
+      - duration_ms
+      - error
+      - error_code
+      - errors
+      - exit_code
+      - failed
+      - framework
+      - id
+      - output
+      - passed
+      - project_id
+      - skipped
+      - started_at
+      - status
+      - timed_out
+      - total
+      - warnings
+    TestRunList:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        project_id:
+          type: string
+          format: uuid
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+          title: État
+        framework:
+          allOf:
+          - $ref: '#/components/schemas/FrameworkEnum'
+          readOnly: true
+        command:
+          type: string
+          readOnly: true
+          title: Commande allowlistée
+        exit_code:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Code de sortie
+        total:
+          type: integer
+          readOnly: true
+          title: Tests
+        passed:
+          type: integer
+          readOnly: true
+          title: Réussis
+        failed:
+          type: integer
+          readOnly: true
+          title: Échoués
+        skipped:
+          type: integer
+          readOnly: true
+          title: Ignorés
+        errors:
+          type: integer
+          readOnly: true
+          title: Erreurs
+        duration_ms:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Durée en ms
+        timed_out:
+          type: boolean
+          readOnly: true
+          title: Délai dépassé
+        coverage_percent:
+          type: number
+          format: double
+          readOnly: true
+          nullable: true
+        warnings:
+          readOnly: true
+          title: Avertissements
+        error_code:
+          type: string
+          readOnly: true
+          title: Code erreur
+        error:
+          type: string
+          readOnly: true
+          title: Erreur
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        started_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - command
+      - completed_at
+      - coverage_percent
+      - created_at
+      - duration_ms
+      - error
+      - error_code
+      - errors
+      - exit_code
+      - failed
+      - framework
+      - id
+      - passed
+      - project_id
+      - skipped
+      - started_at
+      - status
+      - timed_out
+      - total
+      - warnings
+    TokenRefresh:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+      required:
+      - access
+      - refresh
+    TokenRefreshRequest:
+      type: object
+      properties:
+        refresh:
+          type: string
+          minLength: 1
+      required:
+      - refresh
+    TopFile:
+      type: object
+      properties:
+        file_path:
+          type: string
+        count:
+          type: integer
+      required:
+      - count
+      - file_path
+    Trend:
+      type: object
+      properties:
+        days:
+          type: integer
+        scope:
+          type: string
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrendPoint'
+      required:
+      - days
+      - points
+      - scope
+    TrendPoint:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        completed_runs:
+          type: integer
+        findings_observed:
+          type: integer
+        severity_counts:
+          $ref: '#/components/schemas/SeverityCounts'
+      required:
+      - completed_runs
+      - date
+      - findings_observed
+      - severity_counts
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+          title: Adresse e-mail
+        display_name:
+          type: string
+          title: Nom affiché
+          maxLength: 150
+        date_joined:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - date_joined
+      - email
+      - id
+    ZipImportRequest:
+      type: object
+      properties:
+        file:
+          type: string
+          format: binary
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 2000
+      required:
+      - file
+  securitySchemes:
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
