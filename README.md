@@ -107,7 +107,8 @@ Le fichier `.gitlab-ci.yml` définit quatre étapes (`lint`, `test`, `build`,
 - `backend-lint` : `black --check` et `ruff check` dans `backend/`.
 - `backend-test` : PostgreSQL 16 et Redis 7 en services, attente de leur
   disponibilité, `manage.py check`, `makemigrations --check --dry-run`,
-  `spectacular --validate`, puis `pytest --cov`.
+  `spectacular --validate`, puis `pytest --cov` avec
+  `--timeout=60 --timeout-method=thread` (pytest-timeout).
 - `sandbox-tests` : **manuel** (`when: manual`, `allow_failure: true`), tagué
   `docker`, avec Docker-in-Docker privilégié. Il construit les images sandbox
   et exécute `RUN_SANDBOX_TESTS=1 SANDBOX_ENABLED=true pytest -m sandbox`.

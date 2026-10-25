@@ -93,7 +93,7 @@ backend-test:
     - python manage.py check
     - python manage.py makemigrations --check --dry-run
     - python manage.py spectacular --file /tmp/schema-ci.yaml --validate
-    - pytest --cov=. --cov-report=term-missing
+    - pytest --cov=. --cov-report=term-missing --timeout=60 --timeout-method=thread
 
 sandbox-tests:
   stage: test

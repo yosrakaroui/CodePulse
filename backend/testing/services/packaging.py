@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import tarfile
+from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
@@ -97,7 +98,15 @@ def build_source_archive(project) -> SourceArchive:
         .values_list("path", "content")
         .iterator(chunk_size=100)
     )
-    with tarfile.open(fileobj=buffer, mode="w", format=tarfile.PAX_FORMAT) as archive:
+    # Ferme le curseur serveur même si une erreur interrompt l'itération.
+    with (
+        closing(rows),
+        tarfile.open(
+            fileobj=buffer,
+            mode="w",
+            format=tarfile.PAX_FORMAT,
+        ) as archive,
+    ):
         for raw_path, content in rows:
             path = _normalized_path(raw_path)
             if path is None:

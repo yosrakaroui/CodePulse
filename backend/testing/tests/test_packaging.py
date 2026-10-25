@@ -57,6 +57,48 @@ def test_archive_rejects_too_many_bytes(user, monkeypatch):
     assert error.value.code == "project_too_large"
 
 
+def test_source_iterator_is_closed_when_packaging_fails(monkeypatch):
+    closed = []
+
+    class Rows:
+        def __init__(self):
+            self.done = False
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            if self.done:
+                raise StopIteration
+            self.done = True
+            return "big.py", "x = 1\n" * 500
+
+        def close(self):
+            closed.append(True)
+
+    class FakeQuery:
+        def order_by(self, *args):
+            return self
+
+        def values_list(self, *args):
+            return self
+
+        def iterator(self, *, chunk_size):
+            return Rows()
+
+    monkeypatch.setattr(settings, "SANDBOX_MAX_SOURCE_BYTES", 1024)
+    monkeypatch.setattr(
+        "testing.services.packaging.files_for_project",
+        lambda project: FakeQuery(),
+    )
+
+    with pytest.raises(SourcePackagingError) as error:
+        build_source_archive(object())
+
+    assert error.value.code == "project_too_large"
+    assert closed == [True]
+
+
 def test_empty_project_is_rejected(user):
     project = make_empty_project(user)
 
