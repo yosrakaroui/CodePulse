@@ -101,7 +101,7 @@ sandbox-tests:
     - .python-backend
     - .backend-services
   tags:
-    - docker
+    - saas-linux-small-amd64
   when: manual
   allow_failure: true
   timeout: 30m
