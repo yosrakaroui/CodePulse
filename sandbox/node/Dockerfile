@@ -14,6 +14,7 @@ COPY entrypoint.sh /usr/local/bin/codepulse-sandbox-entrypoint
 COPY jest-wrapper.sh /usr/local/bin/jest
 RUN chmod 0755 /usr/local/bin/codepulse-sandbox-entrypoint /usr/local/bin/jest
 
+USER 1000:1000
 WORKDIR /workspace
 ENTRYPOINT ["/usr/local/bin/codepulse-sandbox-entrypoint"]
 CMD ["jest", "--version"]
