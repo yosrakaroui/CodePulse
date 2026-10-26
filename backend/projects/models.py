@@ -4,6 +4,8 @@ from django.conf import settings
 from django.core.validators import RegexValidator
 from django.db import models
 
+from projects.validators import gitlab_project_path_validator
+
 SONARQUBE_KEY_VALIDATOR = RegexValidator(
     regex=r"^[A-Za-z0-9_.:-]+$",
     message="La clé de projet SonarQube contient des caractères non autorisés.",
@@ -61,6 +63,13 @@ class Project(models.Model):
         default="",
         validators=[SONARQUBE_KEY_VALIDATOR],
         verbose_name="clé de projet SonarQube",
+    )
+    gitlab_project_path = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        validators=[gitlab_project_path_validator],
+        verbose_name="chemin de projet GitLab",
     )
     files_count = models.PositiveIntegerField(default=0)
     skipped_files_count = models.PositiveIntegerField(default=0)

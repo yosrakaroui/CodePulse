@@ -146,6 +146,10 @@ function SettingsPage() {
                 <dd className="font-mono text-[10.5px]">{project.sonarqube_project_key || "—"}</dd>
               </div>
               <div className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">Projet GitLab</dt>
+                <dd className="font-mono text-[10.5px]">{project.gitlab_project_path || "—"}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
                 <dt className="text-muted-foreground">Identifiant</dt>
                 <dd className="font-mono text-[10.5px]">{project.id}</dd>
               </div>
@@ -216,8 +220,16 @@ function SettingsPage() {
         <ul className="space-y-1.5 text-[11.5px] text-muted-foreground">
           <li>• Réinitialisation de mot de passe par e-mail : aucun endpoint backend.</li>
           <li>• Connexion sociale (Google, GitHub, GitLab, Facebook) : non proposée par l'API.</li>
-          <li>• Assistant IA : désactivé par défaut, aucun endpoint exposé.</li>
-          <li>• CI/CD et déploiements : modules non configurés, aucune exécution simulée.</li>
+          <li>
+            • Assistant IA : désactivé par défaut ; aucun appel réseau tant que ASSISTANT_ENABLED,
+            ASSISTANT_BASE_URL et ASSISTANT_MODEL ne sont pas configurés côté serveur. Les réponses
+            sont enregistrées par projet et ne sont jamais simulées.
+          </li>
+          <li>
+            • CI/CD et déploiements : lecture seule via l'API GitLab ; désactivés tant que
+            GITLAB_ENABLED, GITLAB_URL et GITLAB_TOKEN ne sont pas configurés. Aucune exécution
+            simulée.
+          </li>
           <li>
             • Le code importé n'est jamais exécuté par Django ; seuls les tests utilisent une
             sandbox Docker isolée si elle est activée.

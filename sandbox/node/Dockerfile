@@ -4,11 +4,16 @@ ENV NODE_ENV=test \
     NPM_CONFIG_UPDATE_NOTIFIER=false \
     NPM_CONFIG_FUND=false
 
-RUN npm install --global jest@29.7.0 vitest@3.2.4 \
+RUN npm install --global jest@29.7.0 vitest@3.2.4 eslint@10.13.0 \
     && npm cache clean --force \
     && mv /usr/local/bin/jest /usr/local/bin/jest-real
 
-RUN mkdir -p /workspace && chmod 0777 /workspace
+RUN mkdir -p /workspace /opt/codepulse/eslint \
+    && chmod 0777 /workspace \
+    && chmod 0755 /opt/codepulse/eslint
+
+COPY eslint/eslint.config.mjs /opt/codepulse/eslint/eslint.config.mjs
+RUN chmod 0644 /opt/codepulse/eslint/eslint.config.mjs
 
 COPY entrypoint.sh /usr/local/bin/codepulse-sandbox-entrypoint
 COPY jest-wrapper.sh /usr/local/bin/jest

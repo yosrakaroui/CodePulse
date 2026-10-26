@@ -17,6 +17,8 @@ urlpatterns = [
     path("api/", include("dashboard.api.urls")),
     path("api/", include("testing.api.urls")),
     path("api/", include("reports.api.urls")),
+    path("api/", include("integrations.api.urls")),
+    path("api/", include("assistant.api.urls")),
 ]
 
 if settings.ENABLE_API_DOCS:

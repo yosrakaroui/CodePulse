@@ -23,6 +23,8 @@ def _known_secret_values() -> tuple[str, ...]:
             getattr(settings, "SECRET_KEY", ""),
             settings.DATABASES.get("default", {}).get("PASSWORD", ""),
             getattr(settings, "ASSISTANT_API_KEY", ""),
+            getattr(settings, "GITLAB_TOKEN", ""),
+            getattr(settings, "SONARQUBE_TOKEN", ""),
         ]
         broker = getattr(settings, "CELERY_BROKER_URL", "")
         if broker.startswith("redis://"):

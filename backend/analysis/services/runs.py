@@ -41,7 +41,7 @@ def mark_queue_failure(run: AnalysisRun) -> None:
     )
 
 
-def create_analysis_run(project, user) -> AnalysisRun:
+def create_analysis_run(project, user, *, analyzers: list[str] | None = None) -> AnalysisRun:
     if getattr(project, "import_status", "") != "completed":
         raise AnalysisRejected(
             "Le projet n'est pas prêt : son import doit être terminé.",
@@ -52,7 +52,7 @@ def create_analysis_run(project, user) -> AnalysisRun:
             "Le projet ne contient aucun fichier à analyser.",
             code="project_empty",
         )
-    if not enabled_specs():
+    if not enabled_specs() and not analyzers:
         raise AnalysisRejected("Aucun analyseur n'est activé.", code="analysis_disabled")
 
     expire_stale_runs(project.id)
@@ -62,7 +62,11 @@ def create_analysis_run(project, user) -> AnalysisRun:
 
     try:
         with transaction.atomic():
-            return AnalysisRun.objects.create(project=project, requested_by=user)
+            return AnalysisRun.objects.create(
+                project=project,
+                requested_by=user,
+                requested_analyzers=list(analyzers or []),
+            )
     except IntegrityError as exc:
         active = active_run_for_project(project)
         if active is not None:

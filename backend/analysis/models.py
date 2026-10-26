@@ -30,6 +30,11 @@ class AnalysisRun(models.Model):
         default=Status.PENDING,
         verbose_name="état",
     )
+    requested_analyzers = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name="analyseurs demandés",
+    )
     analyzer_status = models.JSONField(default=dict, blank=True, verbose_name="état des analyseurs")
     severity_counts = models.JSONField(
         default=dict, blank=True, verbose_name="comptes par sévérité"

@@ -36,4 +36,6 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {  # noqa: F405
     "analysis_run": "1000/hour",
     "test_run": "1000/hour",
     "report_download": "1000/hour",
+    "gitlab_read": "10000/hour",
+    "assistant": "10000/hour",
 }

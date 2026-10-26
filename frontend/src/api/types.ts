@@ -28,6 +28,44 @@ export type TestRunDetail = Schemas["TestRunDetail"];
 export type TestCapabilities = Schemas["TestCapabilities"];
 export type TestFrameworkCapability = Schemas["TestFrameworkCapability"];
 export type Report = Schemas["Report"];
+export type GitLabStatus = Schemas["GitLabStatus"];
+export type PipelineSummary = Schemas["PipelineSummary"];
+export type PipelineListResponse = Schemas["PipelineListResponse"];
+export type PipelineDetailResponse = Schemas["PipelineDetailResponse"];
+export type PipelineJob = Schemas["PipelineJob"];
+export type EnvironmentSummary = Schemas["EnvironmentSummary"];
+export type EnvironmentListResponse = Schemas["EnvironmentListResponse"];
+export type DeploymentSummary = Schemas["DeploymentSummary"];
+export type DeploymentListResponse = Schemas["DeploymentListResponse"];
+export type DeploymentJob = Schemas["DeploymentJob"];
+export type AssistantStatus = Schemas["AssistantStatus"];
+export type AIMessage = Schemas["AIMessage"];
+export type AIMessageKind = Schemas["AIMessageKindEnum"];
+export type AssistantHistory = Schemas["AssistantHistory"];
+
+export interface SonarScannerRunStatus {
+  status: string;
+  reason?: string;
+  duration_ms?: number;
+  exit_code?: number | null;
+  timed_out?: boolean;
+  sandboxed?: boolean;
+  source_egress?: boolean;
+}
+
+export interface AnalyzerRunStatus {
+  status: string;
+  reason?: string;
+  findings?: number;
+  files_scanned?: number;
+  warnings?: number;
+  truncated?: boolean;
+  duration_ms?: number;
+  error?: string;
+  sandboxed?: boolean;
+  executes_project_code?: boolean;
+  scanner?: SonarScannerRunStatus;
+}
 
 export interface Paginated<T> {
   count: number;

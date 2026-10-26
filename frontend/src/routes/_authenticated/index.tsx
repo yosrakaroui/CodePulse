@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   useActiveProject,
+  useAssistantStatus,
   useDashboardOverview,
   useProjectDashboard,
   useTestRuns,
@@ -58,6 +59,8 @@ function Dashboard() {
   const overview = useDashboardOverview();
   const projectDashboard = useProjectDashboard(project?.id);
   const testRuns = useTestRuns(project?.id);
+  const assistant = useAssistantStatus();
+  const assistantOn = assistant.data?.configured === true;
   const openImport = useUiStore((state) => state.openImport);
   const queryClient = useQueryClient();
   const latestRunId = projectDashboard.data?.latest_completed_run?.id;
@@ -233,7 +236,12 @@ function Dashboard() {
               onClick={() => setAssistantOpen(true)}
               className="surface flex items-center justify-center gap-2 p-4 text-muted-foreground hover:text-foreground"
             >
-              <Bot className="size-4" /> AI Assistant désactivé — voir l'état
+              <Bot className="size-4" />
+              {assistant.isLoading
+                ? "AI Assistant — vérification…"
+                : assistantOn
+                  ? "AI Assistant configuré — ouvrir"
+                  : "AI Assistant non configuré — voir l'état"}
             </button>
           )}
           <div className="surface p-4 text-[11.5px] text-muted-foreground">

@@ -51,3 +51,11 @@ def files_for_project(
 
 def get_file_for_project(project: Project, file_id) -> ProjectFile:
     return get_object_or_404(ProjectFile.objects.filter(project=project), pk=file_id)
+
+
+def get_file_by_path(project: Project, path: str) -> ProjectFile | None:
+    return ProjectFile.objects.filter(project=project, path=path).first()
+
+
+def get_file_by_path_or_404(project: Project, path: str) -> ProjectFile:
+    return get_object_or_404(ProjectFile.objects.filter(project=project), path=path)

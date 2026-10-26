@@ -110,6 +110,124 @@ services:
     init: true
     restart: unless-stopped
 
+  # Profil facultatif : docker compose --profile sonarqube up -d
+  # Les sources analysées par le scanner sont envoyées à ce serveur SonarQube.
+  sonarqube-db:
+    image: postgres:16-alpine
+    profiles: ["sonarqube"]
+    environment:
+      POSTGRES_DB: ${SONARQUBE_DB_NAME:-sonarqube}
+      POSTGRES_USER: ${SONARQUBE_DB_USER:-sonarqube}
+      POSTGRES_PASSWORD: ${SONARQUBE_DB_PASSWORD:?Definir SONARQUBE_DB_PASSWORD dans .env}
+    volumes:
+      - sonarqube_db_data:/var/lib/postgresql/data
+    networks:
+      - sonarqube_db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  sonarqube:
+    image: sonarqube:26.10.0.133078-community
+    profiles: ["sonarqube"]
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://sonarqube-db:5432/${SONARQUBE_DB_NAME:-sonarqube}
+      SONAR_JDBC_USERNAME: ${SONARQUBE_DB_USER:-sonarqube}
+      SONAR_JDBC_PASSWORD: ${SONARQUBE_DB_PASSWORD:?Definir SONARQUBE_DB_PASSWORD dans .env}
+      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+      SONAR_TELEMETRY_ENABLE: "false"
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+      - sonarqube_logs:/opt/sonarqube/logs
+    ports:
+      - "127.0.0.1:9000:9000"
+    networks:
+      - default
+      - sonarqube_db
+      - sonarqube_scanner
+    depends_on:
+      sonarqube-db:
+        condition: service_healthy
+    ulimits:
+      nofile:
+        soft: 131072
+        hard: 131072
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "curl -fsS http://localhost:9000/api/system/status | grep -q '\"status\":\"UP\"'"
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    restart: unless-stopped
+
+  sonarqube-init:
+    image: curlimages/curl:8.16.0
+    profiles: ["sonarqube"]
+    depends_on:
+      sonarqube:
+        condition: service_healthy
+    environment:
+      SONARQUBE_ADMIN_PASSWORD: ${SONARQUBE_ADMIN_PASSWORD:?Definir SONARQUBE_ADMIN_PASSWORD dans .env}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        validate() {
+          curl -sS -u "admin:$1" "http://sonarqube:9000/api/authentication/validate"
+        }
+        if validate "$$SONARQUBE_ADMIN_PASSWORD" | grep -q '"valid":true'; then
+          echo "SonarQube : mot de passe administrateur déjà configuré."
+          exit 0
+        fi
+        if ! validate admin | grep -q '"valid":true'; then
+          echo "SonarQube : admin/admin refusé ; mot de passe déjà modifié ou compte verrouillé." >&2
+          exit 1
+        fi
+        has_lower=0; has_upper=0; has_digit=0
+        case "$$SONARQUBE_ADMIN_PASSWORD" in *[a-z]*) has_lower=1;; esac
+        case "$$SONARQUBE_ADMIN_PASSWORD" in *[A-Z]*) has_upper=1;; esac
+        case "$$SONARQUBE_ADMIN_PASSWORD" in *[0-9]*) has_digit=1;; esac
+        if [ "$${#SONARQUBE_ADMIN_PASSWORD}" -lt 12 ] || [ "$$has_lower" -eq 0 ] \
+          || [ "$$has_upper" -eq 0 ] || [ "$$has_digit" -eq 0 ]; then
+          echo "SonarQube : SONARQUBE_ADMIN_PASSWORD doit contenir au moins 12 caractères, avec minuscule, majuscule et chiffre." >&2
+          exit 1
+        fi
+        response=/tmp/change_password.json
+        status=$(curl -sS -o "$$response" -w '%{http_code}' -u admin:admin \
+          -X POST "http://sonarqube:9000/api/users/change_password" \
+          --data-urlencode "login=admin" \
+          --data-urlencode "previousPassword=admin" \
+          --data-urlencode "password=$$SONARQUBE_ADMIN_PASSWORD")
+        if [ "$$status" != "204" ] && [ "$$status" != "200" ]; then
+          echo "SonarQube : échec du changement de mot de passe (HTTP $$status) : $(cat "$$response")" >&2
+          exit 1
+        fi
+        if ! validate "$$SONARQUBE_ADMIN_PASSWORD" | grep -q '"valid":true'; then
+          echo "SonarQube : le mot de passe administrateur n'a pas pu être appliqué." >&2
+          exit 1
+        fi
+        echo "SonarQube : mot de passe administrateur configuré."
+    networks:
+      - default
+    restart: "no"
+
 volumes:
   postgres_data:
   frontend_node_modules:
+  sonarqube_db_data:
+  sonarqube_data:
+  sonarqube_extensions:
+  sonarqube_logs:
+
+networks:
+  sonarqube_db:
+    name: codepulseai_sonarqube_db
+    internal: true
+  sonarqube_scanner:
+    name: codepulseai_sonar
+    internal: true

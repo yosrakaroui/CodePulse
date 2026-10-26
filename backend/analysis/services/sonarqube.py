@@ -79,11 +79,13 @@ CONFIG_MESSAGES = {
 }
 
 SONAR_LIMITATIONS = (
-    "Import en lecture seule de l'API Web SonarQube ; aucun scanner n'est lancé.",
-    "Aucune source n'est envoyée : les issues doivent déjà exister dans SonarQube.",
-    "Seuls les fichiers présents dans le projet CodePulseAI sont conservés.",
-    "La fraîcheur des résultats dépend de la dernière analyse SonarQube.",
-    "Le jeton est fourni uniquement par variable d'environnement.",
+    "L'import des issues utilise l'API Web SonarQube en lecture seule.",
+    "Si le scanner facultatif est activé, les sources filtrées sont envoyées au "
+    "serveur SonarQube configuré ; le code du projet n'est jamais exécuté par Django.",
+    "Le scanner s'exécute dans la sandbox Docker avec une configuration applicative "
+    "imposée ; sonar-project.properties du projet est ignoré.",
+    "Seuls les fichiers présents dans le projet CodePulseAI sont conservés à l'import.",
+    "Le jeton est fourni uniquement par variable d'environnement et n'est jamais journalisé.",
 )
 
 DEFAULT_REMEDIATION = "Corriger le code conformément à la règle SonarQube associée."

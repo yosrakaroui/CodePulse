@@ -1,0 +1,41 @@
+export default [
+  {
+    ignores: [
+      "**/node_modules/**",
+      "**/.semgrep*",
+      "**/.eslintrc*",
+      "**/eslint.config.*",
+      "**/sonar-project.properties",
+      "**/package.json",
+      "**/package-lock.json",
+      "**/yarn.lock",
+      "**/pnpm-lock.yaml",
+    ],
+  },
+  {
+    files: ["**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs"],
+    languageOptions: {
+      ecmaVersion: "latest",
+      sourceType: "module",
+    },
+    rules: {
+      "no-eval": "error",
+      "no-implied-eval": "error",
+      "no-new-func": "error",
+      "no-script-url": "error",
+      "no-prototype-builtins": "error",
+      "no-unsafe-finally": "error",
+      "no-unsafe-negation": "error",
+      "no-unreachable": "error",
+      "no-dupe-keys": "error",
+      "no-func-assign": "error",
+      "no-import-assign": "error",
+      "no-obj-calls": "error",
+      "no-sparse-arrays": "error",
+      "no-unexpected-multiline": "error",
+      "use-isnan": "error",
+      "valid-typeof": "error",
+      eqeqeq: ["error", "smart"],
+    },
+  },
+];

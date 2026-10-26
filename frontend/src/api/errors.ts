@@ -85,8 +85,13 @@ export function friendlyApiError(error: unknown): string {
     if (error.status === 429) {
       return "Trop de requêtes. Réessayez dans quelques instants.";
     }
+    if (error.status === 502 || error.status === 504) {
+      return error.message || "Le service amont n'a pas répondu correctement.";
+    }
     if (error.status === 503) {
-      return "Service momentanément indisponible. Réessayez dans quelques instants.";
+      return (
+        error.message || "Service momentanément indisponible. Réessayez dans quelques instants."
+      );
     }
     return error.message || "La requête a échoué.";
   }

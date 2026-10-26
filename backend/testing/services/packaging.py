@@ -44,6 +44,15 @@ SENSITIVE_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".keystore", ".jks")
 SENSITIVE_PREFIXES = (".env.",)
 SENSITIVE_PREFIX_ALLOWLIST = {".env.example"}
 SENSITIVE_PATH_PARTS = {".ssh", ".gnupg", ".aws"}
+ANALYZER_CONFIG_NAMES = {
+    "package.json",
+    "sonar-project.properties",
+    ".semgrep.yml",
+    ".semgrep.yaml",
+    ".semgrepignore",
+    ".eslintignore",
+}
+ANALYZER_CONFIG_PREFIXES = (".semgrep", ".eslintrc", "eslint.config.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +63,7 @@ class SourceArchive:
     sensitive_excluded: int
     vcs_excluded: int
     warnings: tuple[str, ...] = field(default_factory=tuple)
+    analyzer_configs_excluded: int = 0
 
 
 def _normalized_path(raw: str) -> PurePosixPath | None:
@@ -82,7 +92,18 @@ def _is_excluded_dir(path: PurePosixPath) -> bool:
     return any(part.lower() in EXCLUDED_DIRS for part in path.parts[:-1])
 
 
-def build_source_archive(project) -> SourceArchive:
+def is_analyzer_config(path: PurePosixPath | str) -> bool:
+    name = PurePosixPath(str(path).replace("\\", "/")).name.lower()
+    if name in ANALYZER_CONFIG_NAMES:
+        return True
+    return name.startswith(ANALYZER_CONFIG_PREFIXES)
+
+
+def _archive_rows(
+    rows,
+    *,
+    exclude_analyzer_configs: bool = False,
+) -> SourceArchive:
     max_files = max(1, settings.SANDBOX_MAX_SOURCE_FILES)
     max_bytes = max(1024, settings.SANDBOX_MAX_SOURCE_BYTES)
     buffer = io.BytesIO()
@@ -91,22 +112,13 @@ def build_source_archive(project) -> SourceArchive:
     sensitive_excluded = 0
     vcs_excluded = 0
     invalid_excluded = 0
+    analyzer_configs_excluded = 0
 
-    rows = (
-        files_for_project(project)
-        .order_by("path")
-        .values_list("path", "content")
-        .iterator(chunk_size=100)
-    )
-    # Ferme le curseur serveur même si une erreur interrompt l'itération.
-    with (
-        closing(rows),
-        tarfile.open(
-            fileobj=buffer,
-            mode="w",
-            format=tarfile.PAX_FORMAT,
-        ) as archive,
-    ):
+    with tarfile.open(
+        fileobj=buffer,
+        mode="w",
+        format=tarfile.PAX_FORMAT,
+    ) as archive:
         for raw_path, content in rows:
             path = _normalized_path(raw_path)
             if path is None:
@@ -114,6 +126,9 @@ def build_source_archive(project) -> SourceArchive:
                 continue
             if _is_excluded_dir(path):
                 vcs_excluded += 1
+                continue
+            if exclude_analyzer_configs and is_analyzer_config(path):
+                analyzer_configs_excluded += 1
                 continue
             if _is_sensitive(path):
                 sensitive_excluded += 1
@@ -163,6 +178,11 @@ def build_source_archive(project) -> SourceArchive:
         )
     if invalid_excluded:
         warnings.append(f"{invalid_excluded} chemin(s) invalide(s) ignoré(s).")
+    if analyzer_configs_excluded:
+        warnings.append(
+            f"{analyzer_configs_excluded} configuration(s) d'analyseur du projet "
+            "exclue(s) de l'archive."
+        )
 
     return SourceArchive(
         data=buffer.getvalue(),
@@ -171,4 +191,29 @@ def build_source_archive(project) -> SourceArchive:
         sensitive_excluded=sensitive_excluded,
         vcs_excluded=vcs_excluded,
         warnings=tuple(warnings),
+        analyzer_configs_excluded=analyzer_configs_excluded,
     )
+
+
+def build_archive_from_sources(
+    sources,
+    *,
+    exclude_analyzer_configs: bool = False,
+) -> SourceArchive:
+    rows = [(source.path, source.content) for source in sources]
+    return _archive_rows(rows, exclude_analyzer_configs=exclude_analyzer_configs)
+
+
+def build_source_archive(project, *, exclude_analyzer_configs: bool = False) -> SourceArchive:
+    rows = (
+        files_for_project(project)
+        .order_by("path")
+        .values_list("path", "content")
+        .iterator(chunk_size=100)
+    )
+    # Ferme le curseur serveur même si une erreur interrompt l'itération.
+    with closing(rows):
+        return _archive_rows(
+            rows,
+            exclude_analyzer_configs=exclude_analyzer_configs,
+        )

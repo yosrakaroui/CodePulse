@@ -61,6 +61,8 @@ INSTALLED_APPS = [
     "dashboard",
     "testing",
     "reports",
+    "integrations",
+    "assistant",
 ]
 
 MIDDLEWARE = [
@@ -176,6 +178,8 @@ REST_FRAMEWORK = {
         "analysis_run": env_str("THROTTLE_ANALYSIS_RUN", "60/hour"),
         "test_run": env_str("THROTTLE_TEST_RUN", "20/hour"),
         "report_download": env_str("THROTTLE_REPORT_DOWNLOAD", "120/hour"),
+        "gitlab_read": env_str("THROTTLE_GITLAB_READ", "240/hour"),
+        "assistant": env_str("THROTTLE_ASSISTANT", "30/hour"),
     },
 }
 
@@ -201,7 +205,9 @@ SPECTACULAR_SETTINGS = {
     "VERSION": APP_VERSION,
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
-    "ENUM_NAME_OVERRIDES": {},
+    "ENUM_NAME_OVERRIDES": {
+        "RunStatusEnum": "analysis.models.AnalysisRun.Status",
+    },
 }
 
 CORS_ALLOWED_ORIGINS = env_list(
@@ -313,8 +319,8 @@ ANALYSIS_COMPLEXITY_THRESHOLD = env_int("ANALYSIS_COMPLEXITY_THRESHOLD", 10)
 ANALYSIS_MAINTAINABILITY_THRESHOLD = env_int("ANALYSIS_MAINTAINABILITY_THRESHOLD", 20)
 ANALYSIS_STALE_SECONDS = env_int("ANALYSIS_STALE_SECONDS", 1800)
 
-# Import SonarQube en lecture seule (phase 5). Aucun scanner n'est lancé et aucune
-# source n'est envoyée : seules les issues d'une analyse SonarQube existante sont lues.
+# Import SonarQube en lecture seule (phase 5) et scanner facultatif exécuté en
+# sandbox (désactivé par défaut). Le scanner envoie les sources au serveur configuré.
 SONARQUBE_ENABLED = env_bool("SONARQUBE_ENABLED", False)
 SONARQUBE_URL = env_str("SONARQUBE_URL", "")
 SONARQUBE_TOKEN = env_str("SONARQUBE_TOKEN", "")
@@ -322,10 +328,22 @@ SONARQUBE_TIMEOUT_SECONDS = env_int("SONARQUBE_TIMEOUT_SECONDS", 10)
 SONARQUBE_MAX_ISSUES = env_int("SONARQUBE_MAX_ISSUES", 200)
 SONARQUBE_VERIFY_TLS = env_bool("SONARQUBE_VERIFY_TLS", True)
 SONARQUBE_ALLOW_INSECURE_HTTP = env_bool("SONARQUBE_ALLOW_INSECURE_HTTP", False)
+SONARQUBE_SCANNER_ENABLED = env_bool("SONARQUBE_SCANNER_ENABLED", False)
+SONARQUBE_SCANNER_TIMEOUT_SECONDS = env_int("SONARQUBE_SCANNER_TIMEOUT_SECONDS", 240)
+SANDBOX_SONAR_NETWORK = env_str("SANDBOX_SONAR_NETWORK", "codepulseai_sonar")
+
+# Analyseurs externes facultatifs exécutés uniquement dans la sandbox Docker.
+SEMGREP_ENABLED = env_bool("SEMGREP_ENABLED", False)
+SEMGREP_TIMEOUT_SECONDS = env_int("SEMGREP_TIMEOUT_SECONDS", 120)
+ESLINT_ENABLED = env_bool("ESLINT_ENABLED", False)
+ESLINT_TIMEOUT_SECONDS = env_int("ESLINT_TIMEOUT_SECONDS", 120)
 
 SANDBOX_ENABLED = env_bool("SANDBOX_ENABLED", False)
 SANDBOX_PYTHON_IMAGE = env_str("SANDBOX_PYTHON_IMAGE", "codepulseai/test-python:local")
 SANDBOX_NODE_IMAGE = env_str("SANDBOX_NODE_IMAGE", "codepulseai/test-node:local")
+SANDBOX_SEMGREP_IMAGE = env_str("SANDBOX_SEMGREP_IMAGE", SANDBOX_PYTHON_IMAGE)
+SANDBOX_ESLINT_IMAGE = env_str("SANDBOX_ESLINT_IMAGE", SANDBOX_NODE_IMAGE)
+SANDBOX_SONAR_IMAGE = env_str("SANDBOX_SONAR_IMAGE", "codepulseai/sonar-scanner:local")
 SANDBOX_TIMEOUT_SECONDS = env_int("SANDBOX_TIMEOUT_SECONDS", 180)
 SANDBOX_CPUS = env_str("SANDBOX_CPUS", "1")
 SANDBOX_MEMORY_MB = env_int("SANDBOX_MEMORY_MB", 512)
@@ -335,9 +353,30 @@ SANDBOX_LOG_MAX_CHARS = env_int("SANDBOX_LOG_MAX_CHARS", 100_000)
 SANDBOX_MAX_SOURCE_FILES = env_int("SANDBOX_MAX_SOURCE_FILES", 2000)
 SANDBOX_MAX_SOURCE_BYTES = env_int("SANDBOX_MAX_SOURCE_BYTES", 20 * 1024 * 1024)
 
+# Lecture seule de GitLab (pipelines et déploiements). Désactivée par défaut :
+# aucun appel réseau n'est effectué tant que GITLAB_ENABLED n'est pas vrai et que
+# GITLAB_TOKEN n'est pas fourni.
+GITLAB_ENABLED = env_bool("GITLAB_ENABLED", False)
+GITLAB_URL = env_str("GITLAB_URL", "https://gitlab.com")
+GITLAB_TOKEN = env_str("GITLAB_TOKEN", "")
+GITLAB_ALLOWED_HOSTS = env_list("GITLAB_ALLOWED_HOSTS", "gitlab.com")
+GITLAB_TIMEOUT_SECONDS = env_int("GITLAB_TIMEOUT_SECONDS", 10)
+GITLAB_VERIFY_TLS = env_bool("GITLAB_VERIFY_TLS", True)
+GITLAB_ALLOW_INSECURE_HTTP = env_bool("GITLAB_ALLOW_INSECURE_HTTP", False)
+GITLAB_CACHE_SECONDS = env_int("GITLAB_CACHE_SECONDS", 30)
+GITLAB_MAX_PAGES = env_int("GITLAB_MAX_PAGES", 5)
+GITLAB_PAGE_SIZE = env_int("GITLAB_PAGE_SIZE", 20)
+GITLAB_ENRICH_LIMIT = env_int("GITLAB_ENRICH_LIMIT", 10)
+
 ASSISTANT_ENABLED = env_bool("ASSISTANT_ENABLED", False)
 ASSISTANT_PROVIDER = env_str("ASSISTANT_PROVIDER", "openai_compatible")
 ASSISTANT_API_KEY = env_str("ASSISTANT_API_KEY", "")
 ASSISTANT_BASE_URL = env_str("ASSISTANT_BASE_URL", "")
 ASSISTANT_MODEL = env_str("ASSISTANT_MODEL", "")
 ASSISTANT_TIMEOUT_SECONDS = env_int("ASSISTANT_TIMEOUT_SECONDS", 30)
+ASSISTANT_MAX_OUTPUT_TOKENS = env_int("ASSISTANT_MAX_OUTPUT_TOKENS", 700)
+ASSISTANT_MAX_QUESTION_CHARS = env_int("ASSISTANT_MAX_QUESTION_CHARS", 2000)
+ASSISTANT_MAX_EXCERPT_LINES = env_int("ASSISTANT_MAX_EXCERPT_LINES", 80)
+ASSISTANT_MAX_EXCERPT_CHARS = env_int("ASSISTANT_MAX_EXCERPT_CHARS", 6000)
+ASSISTANT_MAX_RESPONSE_CHARS = env_int("ASSISTANT_MAX_RESPONSE_CHARS", 20000)
+ASSISTANT_HISTORY_LIMIT = env_int("ASSISTANT_HISTORY_LIMIT", 50)

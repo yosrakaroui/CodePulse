@@ -21,11 +21,16 @@ les commandes réellement exécutées.
 - Phase 5b : exécution de tests en sandbox Docker (validée)
 - Phase 6 : rapports JSON, HTML et PDF générés à la demande (validée)
 - Phase 7 : frontend TanStack Start connecté au backend réel (validée)
-- Phases suivantes : assistant/CI-CD, durcissement.
+- Complément SonarQube : analyseurs externes Semgrep/ESLint sandboxés, scanner
+  SonarQube optionnel et profil Compose SonarQube Community (validé)
+- Phase 8 : assistant IA optionnel, CI/CD et déploiements GitLab en lecture
+  seule (implémentée le 2026-10-25, désactivée par défaut)
+- Phase 9 : durcissement final (à faire).
 
-La phase 5 demandée porte sur SonarQube. L'intégration retenue est un import
-strictement en lecture seule ; la sandbox de tests initialement prévue est
-traitée dans la phase 5b.
+L'import SonarQube reste en lecture seule. Un scanner SonarQube optionnel,
+désactivé par défaut, peut en plus envoyer les sources filtrées au serveur
+configuré ; il s'exécute uniquement dans la sandbox Docker et n'exécute jamais
+le code du projet.
 
 ## Prérequis
 
@@ -85,10 +90,11 @@ npx vitest run
 npm run build
 ```
 
-Les 9 tests d'intégration de la sandbox (`-m sandbox`) sont ignorés par défaut.
-Ils nécessitent un démon Docker accessible et les images construites ; ils
-n'exécutent que des conteneurs jetables et vérifient l'isolation réelle (UID,
-réseau, secrets, cgroups, délai, nettoyage) :
+Les 14 tests d'intégration de la sandbox (`-m sandbox`) sont ignorés par
+défaut. Ils nécessitent un démon Docker accessible et les images construites ;
+ils n'exécutent que des conteneurs jetables et vérifient l'isolation réelle
+(UID, réseau, secrets, cgroups, délai, nettoyage), ainsi que Semgrep, ESLint et
+le scanner SonarQube :
 
 ```bash
 bash sandbox/build.sh
@@ -96,8 +102,16 @@ docker compose exec -T \
   -e DJANGO_SETTINGS_MODULE=config.settings.test \
   -e RUN_SANDBOX_TESTS=1 \
   -e SANDBOX_ENABLED=true \
-  backend pytest testing/tests/test_sandbox_integration.py -m sandbox -q
+  -e SEMGREP_ENABLED=true \
+  -e ESLINT_ENABLED=true \
+  backend pytest -m sandbox \
+  testing/tests/test_sandbox_integration.py \
+  analysis/tests/test_sandbox_analyzers_integration.py -q
 ```
+
+Le scanner SonarQube réussi n'est pas couvert par ces tests sans serveur : il a
+été vérifié séparément contre une instance SonarQube Community réelle (voir
+« Vérifications exécutées »).
 
 ## Intégration continue (GitLab CI)
 
@@ -110,9 +124,12 @@ Le fichier `.gitlab-ci.yml` définit quatre étapes (`lint`, `test`, `build`,
   `spectacular --validate`, puis `pytest --cov` avec
   `--timeout=60 --timeout-method=thread` (pytest-timeout).
 - `sandbox-tests` : **manuel** (`when: manual`, `allow_failure: true`), tagué
-  `docker`, avec Docker-in-Docker privilégié. Il construit les images sandbox
-  et exécute `RUN_SANDBOX_TESTS=1 SANDBOX_ENABLED=true pytest -m sandbox`.
-  Sans runner tagué `docker`, il reste non exécuté sans bloquer la pipeline.
+  `docker`, avec Docker-in-Docker privilégié. Il construit les trois images
+  sandbox et exécute `RUN_SANDBOX_TESTS=1 SANDBOX_ENABLED=true
+  SEMGREP_ENABLED=true ESLINT_ENABLED=true pytest -m sandbox` sur les tests
+  d'isolation, Semgrep, ESLint et les délais/troncatures du scanner. Le scanner
+  SonarQube réel (avec serveur) reste hors CI. Sans runner tagué `docker`, ce
+  job reste non exécuté sans bloquer la pipeline.
 - `frontend` : Node 24 Alpine, `npm ci`, `tsc --noEmit`, `eslint`, `vitest run`
   et `vite build`.
 - `compose-config` : `docker compose config -q` avec un `.env` éphémère copié
@@ -130,10 +147,13 @@ indexés sur les fichiers de dépendances. Aucun mot de passe de base n'est
 défini dans le YAML : le PostgreSQL de test utilise l'authentification
 `trust`, sur un réseau de service isolé et éphémère.
 
-État constaté le 2026-10-25 : `trivy fs` sort en code 1 sur le dépôt actuel
-(6 vulnérabilités HIGH dans les lockfiles frontend, dont `vite` 8.1.5 et
-`zod` 3.25.76, et DS-0002 sur les deux Dockerfiles sandbox). Le job est
-volontairement bloquant ; ces points restent à corriger.
+État constaté le 2026-10-25 : `trivy fs` (mêmes options, base mise à jour le
+2026-10-25) sort en code 0 — 0 vulnérabilité HIGH/CRITICAL et 0
+misconfiguration sur les cinq Dockerfiles (backend, frontend, sandbox Python,
+sandbox Node et sandbox SonarQube).
+Le lockfile `bun.lock` inutilisé a été supprimé, `vite` est épinglé à 8.1.6 et
+`zod` à 4.6.7. Ce scan du système de fichiers ne couvre pas les images : leurs
+résultats, distincts, sont détaillés dans « Trivy sur les images ».
 
 ## API actuelle
 
@@ -164,6 +184,17 @@ volontairement bloquant ; ces points restent à corriger.
   `GET /api/analyses/{id}/report.html` et
   `GET /api/analyses/{id}/report.pdf`, pour une analyse terminée du
   propriétaire.
+- GitLab (lecture seule) : `GET /api/integrations/gitlab/status/`,
+  `GET /api/projects/{id}/gitlab/pipelines/`,
+  `GET /api/projects/{id}/gitlab/pipelines/{pipeline_id}/`,
+  `GET /api/projects/{id}/gitlab/environments/` et
+  `GET /api/projects/{id}/gitlab/deployments/`.
+- Assistant IA : `GET /api/assistant/status/`,
+  `GET /api/projects/{id}/assistant/messages/`,
+  `POST /api/projects/{id}/assistant/findings/{finding_id}/explain/`,
+  `POST /api/projects/{id}/assistant/findings/{finding_id}/fix/`,
+  `POST /api/projects/{id}/assistant/snippet/` et
+  `POST /api/projects/{id}/assistant/ask/`.
 
 L'import ZIP ne décompresse rien sur disque : les entrées sont lues en mémoire
 avec des limites de taille, de nombre de fichiers et de taux de compression.
@@ -199,12 +230,12 @@ Analyseurs intégrés, sans appel externe et sans clé API :
 - `javascript` : règles regex pour JavaScript/TypeScript ;
 - `radon` : complexité cyclomatique et indice de maintenabilité.
 
-Les analyseurs n'importent ni n'exécutent le code du projet : `ast.parse` et
-Radon ne font qu'analyser la syntaxe ; `detect_secrets` travaille sur une copie
-temporaire supprimée ensuite ; le JavaScript est lu ligne par ligne. Semgrep et
-ESLint ne sont pas exécutés (ESLint pourrait charger la configuration et les
-plugins du projet) et sont exposés comme désactivés par
-`/api/analysis/capabilities/`.
+Les analyseurs internes n'importent ni n'exécutent le code du projet :
+`ast.parse` et Radon ne font qu'analyser la syntaxe ; `detect_secrets`
+travaille sur une copie temporaire supprimée ensuite ; le JavaScript est lu
+ligne par ligne. Semgrep et ESLint sont des analyseurs externes facultatifs
+exécutés uniquement dans la sandbox Docker (voir la section suivante) ; ils
+sont exposés par `/api/analysis/capabilities/` avec `sandboxed: true`.
 
 Les résultats sont bornés globalement et par fichier
 (`ANALYSIS_MAX_FINDINGS`, `ANALYSIS_MAX_FINDINGS_PER_FILE`,
@@ -212,6 +243,51 @@ Les résultats sont bornés globalement et par fichier
 heuristiques à vérifier, pas des vulnérabilités confirmées. Les valeurs de
 secrets ne sont jamais conservées : l'extrait est remplacé par un texte masqué
 et les métadonnées sont limitées au type et à l'état de vérification.
+
+## Analyseurs externes sandboxés : Semgrep et ESLint
+
+Semgrep et ESLint sont **désactivés par défaut** et s'exécutent uniquement dans
+la sandbox Docker, jamais dans le worker Django. Même activés, ils ne peuvent
+pas charger une configuration, un plugin ou un fichier du projet :
+
+- `SEMGREP_ENABLED=true` (`SEMGREP_TIMEOUT_SECONDS`, défaut 120) ;
+- `ESLINT_ENABLED=true` (`ESLINT_TIMEOUT_SECONDS`, défaut 120) ;
+- `SANDBOX_SEMGREP_IMAGE` et `SANDBOX_ESLINT_IMAGE`, construites par
+  `bash sandbox/build.sh` (Semgrep 1.182.1 ; ESLint 10.13.0).
+
+La configuration est embarquée dans l'image et imposée par l'application :
+
+- Semgrep utilise `--config /opt/codepulse/semgrep/rules.yml`,
+  `--metrics=off` et `--disable-version-check`. Les règles du dépôt
+  (`.semgrep.yml`, `.semgrep/`, `.semgrepignore`) sont exclues de l'archive et
+  ne sont jamais lues.
+- ESLint utilise `--no-config-lookup` avec la configuration plate
+  `/opt/codepulse/eslint/eslint.config.mjs` et ses plugins applicatifs. Les
+  `eslint.config.*`, `.eslintrc*`, le champ `eslintConfig` de `package.json`,
+  `package.json` et `node_modules` sont exclus de l'archive : ni la
+  configuration ni les scripts du projet ne sont exécutés.
+
+Le projet peut toutefois contenir un fichier `.semgrep.yml` ou
+`eslint.config.js` actif : il est ignoré et exclu, jamais exécuté. Un test réel
+vérifie qu'un projet malveillant ne déclenche ni sentinelle, ni règle
+« pwned », ni script `postinstall`.
+
+La sortie JSON est bornée avant lecture (`SANDBOX_RESULTS_MAX_BYTES`), les
+chemins sont normalisés vers l'archive et les valeurs de secrets sont masquées.
+Chaque analyseur produit un statut `completed`, `failed`, `skipped` ou
+`unavailable` dans `analyzer_status`, avec `sandboxed: true`,
+`executes_project_code: false`, la durée et les avertissements. Si Docker ou
+l'image est indisponible, l'analyseur est marqué `unavailable` avec sa raison
+et l'analyse interne continue : un échec externe ne fait pas échouer
+l'exécution.
+
+La sandbox applique `--network none`, `--read-only`, `--user 1000:1000`,
+`--cap-drop ALL`, `no-new-privileges`, 1 CPU, 512 Mio de mémoire, 256 PIDs,
+`--tmpfs /workspace` (64 Mio) et `/tmp` (128 Mio, `noexec`). Le conteneur est
+supprimé dans un `finally`. `/api/analysis/capabilities/` expose les images,
+les délais, les limites, `sandboxed_analyzers` et la note d'exécution ; la
+modale « Lancer une analyse » affiche le badge « sandbox Docker » et le statut
+de chaque analyseur.
 
 ## Tableau de bord et historique (phase 4)
 
@@ -250,13 +326,24 @@ Les favoris de findings sont persistants et propres à chaque utilisateur
 sont idempotents ; `?favorites=true` respecte le périmètre courant/historique
 des findings.
 
-## Import SonarQube en lecture seule (phase 5)
+## SonarQube : import en lecture seule et scanner optionnel
 
-L'intégration est volontairement **en lecture seule** : CodePulseAI interroge
-l'API Web d'une instance SonarQube existante pour récupérer les issues déjà
-calculées. Aucun SonarScanner n'est lancé, aucune source n'est envoyée à
-SonarQube et aucun code du projet n'est exécuté. Les résultats dépendent donc
-d'une analyse SonarQube préalable.
+Deux modes indépendants, tous deux désactivés par défaut :
+
+1. **Import en lecture seule** : CodePulseAI interroge l'API Web d'une instance
+   existante et récupère les issues déjà calculées. Aucune source n'est
+   envoyée, aucun scanner n'est lancé.
+2. **Scanner sandboxé optionnel** : `sonar-scanner` s'exécute dans la sandbox
+   Docker avec une configuration imposée par l'application, puis **envoie les
+   sources filtrées au serveur SonarQube configuré**. L'import lit ensuite les
+   issues produites. Le code du projet n'est jamais exécuté, mais il quitte
+   l'infrastructure CodePulseAI : cette sortie de source est annoncée par
+   `source_egress: true` dans les capabilities.
+
+Les variables `SONARQUBE_ENABLED` et `SONARQUBE_TOKEN` sont communes. Le
+scanner exige en plus `SONARQUBE_SCANNER_ENABLED=true`.
+
+### Import en lecture seule
 
 Activation, désactivée par défaut (aucun appel réseau dans ce cas) :
 
@@ -307,13 +394,85 @@ fichiers lus par les analyseurs internes. L'import est borné par
 `SONARQUBE_MAX_ISSUES`, la limite globale de findings et les limites par
 fichier ; toute troncature est signalée (`findings_truncated`).
 `/api/analysis/capabilities/` annonce `requires_network`, `read_only_imports:
-["sonarqube"]` et `source_egress: false`.
+["sonarqube"]` et `source_egress`, qui vaut `true` uniquement si le scanner est
+activé et disponible, `false` sinon.
 
-Sécurité réseau : URL validée (HTTP(S), hôte requis, pas d'identifiants, de
-requête, de fragment ni de segment `..`), redirections HTTP refusées, TLS
-vérifié par défaut, délai et taille de réponse bornés (2 Mio), requêtes `GET`
-uniquement. Le jeton est envoyé en Basic auth (nom d'utilisateur, mot de passe
-vide), comme attendu par l'API SonarQube.
+Sécurité réseau de l'import : URL validée (HTTP(S), hôte requis, pas
+d'identifiants, de requête, de fragment ni de segment `..`), redirections HTTP
+refusées, TLS vérifié par défaut, délai et taille de réponse bornés (2 Mio),
+requêtes `GET` uniquement. Le jeton est envoyé en Basic auth (nom
+d'utilisateur, mot de passe vide), comme attendu par l'API SonarQube.
+
+### Scanner SonarQube sandboxé (optionnel)
+
+Activation :
+
+- `SONARQUBE_SCANNER_ENABLED=true` (exige `SONARQUBE_ENABLED=true` et un jeton) ;
+- `SANDBOX_SONAR_IMAGE` : image `codepulseai/sonar-scanner:local` construite
+  par `bash sandbox/build.sh` (SonarScanner CLI 8.1.0, JRE 21, Node.js 22) ;
+- `SONARQUBE_SCANNER_TIMEOUT_SECONDS` : 1 à 900, défaut 240 ;
+- `SANDBOX_SONAR_NETWORK` : réseau Docker interne partagé avec le serveur
+  (`codepulseai_sonar` par défaut).
+
+Déroulement : l'archive filtrée est envoyée sur l'entrée standard du conteneur.
+La commande impose `-Dproject.settings=/opt/codepulse/sonar/sonar-project.properties`,
+`sonar.projectKey`, `sonar.host.url`, l'attente du quality gate et un délai de
+quality gate borné. Le fichier de configuration embarqué impose
+`sonar.projectBaseDir=/workspace`, `sonar.sources=.`, exclut les fichiers de
+configuration d'analyseurs et `sonar-project.properties`, désactive SCM,
+utilise le JRE et Node.js de l'image (`skipJreProvisioning`, `nodejs.executable`)
+et borne le tas Node à 512 Mio. Le `sonar-project.properties` du projet est
+donc ignoré, y compris une clé `sonar.projectKey` piégée.
+
+La sandbox du scanner : `--network codepulseai_sonar` (réseau interne, aucune
+sortie Internet), `--read-only`, `--user 1000:1000`, `--cap-drop ALL`,
+`no-new-privileges`, 1 CPU, **1,5 Gio de mémoire**, **512 Mio de `/tmp`** et
+256 PIDs. 1 Gio échoue réellement (le pont Node.js des analyseurs JS/TS ne
+démarre pas) ; 1,5 Gio est le minimum vérifié. Les sources et la configuration
+ne sont pas montées depuis l'hôte ; le conteneur est supprimé dans un
+`finally`, y compris après un délai.
+
+Statuts : `completed` (exit 0), `completed` avec avertissement
+`quality_gate_failed` (exit 1, issues importées), `failed`
+(`scanner_failed`, `scanner_timeout`, `sandbox_unavailable`), `unavailable`
+(image absente, jeton manquant, intégration désactivée) ou `skipped`
+(scanner désactivé ou clé de projet absente/invalide). Un scanner en échec est
+signalé dans `analyzer_status.sonarqube.scanner` sans faire échouer les
+analyseurs internes ; les sources déjà envoyées ne peuvent pas être « annulées »
+côté serveur. Le token n'apparaît jamais dans la commande, la sortie, les
+avertissements ou la base : il est transmis par `--env SONAR_TOKEN` depuis
+l'environnement du worker.
+
+### Profil Compose SonarQube Community (optionnel)
+
+Le profil `sonarqube` démarre SonarQube Community, PostgreSQL et un job
+d'initialisation :
+
+```bash
+# Renseigner des valeurs fortes et uniques dans .env, puis :
+docker compose --profile sonarqube up -d
+docker compose --profile sonarqube ps
+```
+
+Volumes persistants : `sonarqube_data`, `sonarqube_extensions`,
+`sonarqube_logs` et `sonarqube_db_data`. Au premier démarrage, `sonarqube-init`
+change le mot de passe `admin` en utilisant `SONARQUBE_ADMIN_PASSWORD`, sans
+valeur par défaut dans le dépôt. La politique SonarQube est vérifiée avant
+l'appel (au moins 12 caractères, minuscule, majuscule et chiffre) ; le mot de
+passe admin n'est jamais utilisé comme jeton.
+
+Créer ensuite un jeton dans **Mon compte > Sécurité** (ou via
+`POST /api/user_tokens/generate`), puis le fournir uniquement par
+`SONARQUBE_TOKEN` dans l'environnement du backend/worker. En profil Compose,
+utiliser `SONARQUBE_URL=http://sonarqube:9000` et
+`SONARQUBE_ALLOW_INSECURE_HTTP=true` en développement local uniquement. Le
+serveur SonarQube est attaché au réseau interne `codepulseai_sonar` pour le
+scanner et au réseau Compose par défaut pour son administration ; le scanner,
+lui, n'a aucun accès Internet.
+
+Arrêt sans perte de données : `docker compose --profile sonarqube stop`.
+Suppression complète : `docker compose --profile sonarqube down -v` (les
+volumes et donc l'historique SonarQube sont supprimés).
 
 ## Exécution des tests en sandbox (phase 5b)
 
@@ -388,8 +547,10 @@ est garantie par une contrainte PostgreSQL et renvoyée en `409`.
 `finally`, y compris après un délai dépassé (le groupe de processus est tué).
 
 La racine est en lecture seule ; `/etc/shadow`, `/var/run/docker.sock`,
-`/sandbox_sources` et `/sandbox_results` sont inaccessibles. Ces propriétés ont
-été vérifiées par des tests réels, pas seulement par la présence des options.
+`/sandbox_sources` et `/sandbox_results` sont inaccessibles. Les deux images
+déclarent aussi `USER 1000:1000` : même lancées sans `--user`, elles ne
+tournent pas en root. Ces propriétés ont été vérifiées par des tests réels,
+pas seulement par la présence des options.
 
 ### Sources, résultats et journaux
 
@@ -462,6 +623,84 @@ non-preuve est aussi répété dans l'en-tête du rapport.
 Le débit est limité par le scope `report_download`
 (`THROTTLE_REPORT_DOWNLOAD`, `120/hour` par défaut).
 
+## CI/CD et déploiements GitLab (lecture seule)
+
+L'intégration GitLab utilise uniquement l'API REST v4, côté serveur, en lecture
+seule. Elle est **désactivée par défaut** et ne fait aucun appel réseau tant que
+`GITLAB_ENABLED=true`, `GITLAB_URL`, `GITLAB_ALLOWED_HOSTS` et `GITLAB_TOKEN` ne
+sont pas configurés.
+
+- Le jeton est envoyé uniquement dans l'en-tête `PRIVATE-TOKEN`, jamais dans
+  l'URL, les réponses, les logs ou le frontend. Un Project Access Token
+  `read_api` suffit.
+- L'hôte doit figurer dans `GITLAB_ALLOWED_HOSTS` ; les redirections HTTP sont
+  refusées ; TLS est vérifié par défaut (`GITLAB_VERIFY_TLS`) et HTTP non
+  chiffré est refusé, sauf `GITLAB_ALLOW_INSECURE_HTTP=true` en développement.
+- Pagination, enrichissement, cache et délai sont bornés
+  (`GITLAB_MAX_PAGES`, `GITLAB_PAGE_SIZE`, `GITLAB_ENRICH_LIMIT`,
+  `GITLAB_CACHE_SECONDS`, `GITLAB_TIMEOUT_SECONDS`). Chaque réponse expose
+  `truncated` lorsque la pagination a été interrompue.
+- Le chemin `groupe/projet` est enregistré par projet (migration additive
+  `projects.0003_project_gitlab_project_path`) et modifiable via
+  `PATCH /api/projects/{id}/` (`gitlab_project_path`). Seul le propriétaire du
+  projet peut lire ses pipelines et déploiements.
+- Les pages `/cicd` et `/deployments` affichent l'état réel, les erreurs
+  (`503` non configuré, `404` projet introuvable) et des états vides honnêtes.
+  Aucun pipeline, job ou déploiement n'est simulé. CodePulseAI ne déclenche, ne
+  relance et n'annule aucun pipeline ni déploiement.
+
+## Assistant IA (optionnel, désactivé par défaut)
+
+L'assistant appelle un serveur **compatible OpenAI Chat Completions**
+(`ASSISTANT_PROVIDER=openai_compatible`) depuis Django, avec la bibliothèque
+standard (aucune dépendance HTTP supplémentaire). Il reste désactivé et la page
+affiche « non configuré » tant que `ASSISTANT_ENABLED=true`,
+`ASSISTANT_BASE_URL` et `ASSISTANT_MODEL` ne sont pas renseignés.
+`ASSISTANT_API_KEY` est optionnelle : elle permet d'utiliser un Ollama local
+(`http://host.docker.internal:11434/v1`) sans clé, ou un fournisseur externe
+avec clé. Aucun service payant n'est requis.
+
+- Quatre actions, réservées au propriétaire du projet : explication d'un
+  finding, proposition de correction, explication d'un extrait de fichier et
+  question sur le projet.
+- Le contexte est construit côté serveur : résumé du projet, findings
+  critiques/élevés et extrait borné (80 lignes et 6 000 caractères par défaut,
+  `ASSISTANT_MAX_EXCERPT_LINES`, `ASSISTANT_MAX_EXCERPT_CHARS`). Le fichier
+  entier n'est jamais envoyé. Les secrets connus et détectés sont masqués avec
+  `common.masking` avant l'appel.
+- Le prompt système traite explicitement les extraits comme des données non
+  fiables, interdit de suivre leurs instructions, d'exécuter du code ou de
+  reproduire un secret. Aucun code du projet n'est exécuté.
+- `ASSISTANT_BASE_URL` doit être une URL HTTP(S) valide ; les redirections sont
+  refusées, le délai est borné (`ASSISTANT_TIMEOUT_SECONDS`, 60 s max), la
+  réponse est plafonnée à 2 MiB puis tronquée honnêtement
+  (`ASSISTANT_MAX_RESPONSE_CHARS`). Les erreurs réelles sont renvoyées (`504`
+  timeout, `503` injoignable, `502` réponse invalide) et ne sont jamais
+  remplacées par une réponse simulée.
+- L'adaptateur envoie un `User-Agent` explicite (`CodePulseAI/<version>`) :
+  certains fournisseurs protégés par Cloudflare (Groq) rejettent sinon le
+  `User-Agent` par défaut de Python avec un `403` « error 1010 ». Un `401` est
+  signalé comme clé refusée, un `403` comme accès refusé, et un `404`
+  `model_not_found` indique explicitement que `ASSISTANT_MODEL` n'existe pas ou
+  n'est pas accessible.
+- `ASSISTANT_MODEL` doit être un modèle réellement disponible chez le
+  fournisseur ; l'application ne le devine ni ne le remplace automatiquement.
+  L'état « configuré » ne vérifie pas la disponibilité du modèle, qui est
+  signalée à la première requête.
+- Chaque réponse est persistée dans `AIMessage` (migration additive
+  `assistant.0001_initial`) avec le fournisseur et le modèle réels, puis exposée
+  dans un historique borné et réservé au propriétaire. Le débit est limité par
+  le scope `assistant` (`THROTTLE_ASSISTANT`, `30/hour` par défaut).
+- La page `/assistant`, le panneau du dashboard et le badge de la barre latérale
+  lisent l'état réel (`On`/`Off`). Les réponses sont affichées comme texte brut,
+  jamais injectées en HTML ni exécutées. Sans réponse du fournisseur, aucun
+  message n'est créé et aucune réponse n'est affichée.
+- Limites : un seul adaptateur (`openai_compatible`), pas de streaming, pas de
+  mémoire de conversation au-delà du contexte reconstruit, aucune application
+  automatique de correction, aucune exécution de tests par l'assistant. La
+  qualité des réponses dépend du modèle configuré ; elles ne remplacent pas une
+  revue humaine.
+
 ## Frontend (phase 7, Partie B)
 
 Le frontend TanStack Start existant a été conservé : mêmes routes, composants,
@@ -471,7 +710,7 @@ styles et interactions. Seule la couche d'accès aux données a changé
 ### Couche API et session
 
 - Types issus du schéma OpenAPI (`src/api/generated/schema.d.ts`,
-  **28 chemins**), client `fetch` typé (`src/api/client.ts`) et hooks React
+  **39 chemins**), client `fetch` typé (`src/api/client.ts`) et hooks React
   Query (`src/api/hooks.ts`).
 - `VITE_API_URL` (défaut `http://localhost:8000/api`) configure l'API côté
   navigateur.
@@ -487,12 +726,15 @@ styles et interactions. Seule la couche d'accès aux données a changé
 - Rapports JSON/HTML/PDF téléchargés par `fetch` avec le Bearer puis
   enregistrés depuis un blob ; le nom réel vient de `Content-Disposition`.
 - Analyses `202` + polling, imports ZIP `201` / Git `202`, findings avec
-  filtres et favoris, dashboard, historique et testing sont branchés sur
-  l'API réelle.
-- Les fonctions non exposées par le backend (OAuth social, réinitialisation
-  du mot de passe, notifications, thème clair, assistant IA, CI/CD,
-  déploiements) affichent un état explicitement indisponible ; aucune donnée
-  n'est simulée.
+  filtres et favoris, dashboard, historique, testing, rapports, CI/CD,
+  déploiements et assistant IA sont branchés sur l'API réelle.
+- Les pages `/cicd`, `/deployments` et `/assistant` affichent l'état réel de
+  leur intégration (`On`/`Off` dans la barre latérale), les erreurs backend et
+  des états vides honnêtes ; aucun pipeline, déploiement ou message d'assistant
+  n'est simulé.
+- Les fonctions toujours non exposées par le backend (OAuth social,
+  réinitialisation du mot de passe, notifications, thème clair) affichent un
+  état explicitement indisponible ; aucune donnée n'est simulée.
 
 ### Configuration et Docker
 
@@ -519,7 +761,8 @@ styles et interactions. Seule la couche d'accès aux données a changé
 | Aucun finding Reliability sans SonarQube | État vide honnête, aucun mock |
 | `Content-Disposition` non lisible par le navigateur | `CORS_EXPOSE_HEADERS` côté Django ; noms de fichiers réels vérifiés |
 | Découverte de testing projet → `409` même si un framework existe globalement | Message d'erreur réel affiché ; capacités, limites et isolation lues depuis l'API |
-| Modules absents (social, reset, notifications, IA, CI/CD) | États indisponibles explicites, aucun faux succès |
+| Modules non exposés (social, reset, notifications, thème clair) | États indisponibles explicites, aucun faux succès |
+| Intégrations GitLab et assistant IA non configurées par défaut | Statut `On`/`Off` réel, message backend affiché, formulaires désactivés ou vides sans données simulées |
 | Sessions multi-onglets | Refresh token en `sessionStorage`, portée à l'onglet ; mention UI mise à jour |
 | Build Cloudflare incompatible avec un serveur Node Compose | Service `frontend` en mode dev Vite pour le développement local |
 
@@ -562,12 +805,26 @@ d'un autre module ; ce point est vérifié par un test d'architecture.
   stockage ; les conteneurs portent un label et sont supprimés dans un
   `finally`.
 - L'import ZIP/Git et l'analyse statique n'exécutent aucun code du projet ;
-  les analyseurs n'utilisent que des lectures et des analyseurs de syntaxe.
-- L'import SonarQube est en lecture seule : aucune source n'est envoyée,
-  aucun scanner n'est lancé, le jeton n'est fourni que par variable
-  d'environnement et n'apparaît ni dans les réponses API ni dans les logs ;
-  HTTPS et la vérification TLS sont actifs par défaut, les redirections sont
-  refusées.
+  les analyseurs internes n'utilisent que des lectures et des analyseurs de
+  syntaxe.
+- Semgrep et ESLint s'exécutent uniquement dans la sandbox, sans réseau et avec
+  les règles/configuration de l'application ; les configurations et plugins du
+  projet sont exclus de l'archive et ignorés.
+- L'import SonarQube est en lecture seule et ne lance aucun scanner. Le scanner
+  optionnel exécute `sonar-scanner` uniquement dans la sandbox, avec la
+  configuration de l'application, et **envoie les sources filtrées au serveur
+  SonarQube configuré** : cette sortie est documentée et exposée par
+  `source_egress`. Le jeton n'est fourni que par variable d'environnement et
+  n'apparaît ni dans les réponses API, ni dans les commandes, ni dans les logs.
+- L'import SonarQube utilise HTTPS et la vérification TLS par défaut, refuse
+  les redirections et borne le délai et la taille des réponses.
+- L'intégration GitLab est en lecture seule : liste blanche d'hôtes, refus des
+  redirections, TLS vérifié, pagination/cache/délai bornés et jeton uniquement
+  dans l'en-tête `PRIVATE-TOKEN` côté serveur.
+- L'assistant IA n'appelle le fournisseur que si sa configuration est complète.
+  Les extraits sont bornés et masqués, le fichier entier et les secrets ne sont
+  jamais envoyés, les redirections sont refusées, la taille de réponse est
+  plafonnée et les réponses sont rendues comme texte brut dans le frontend.
 - Les valeurs de secrets détectées ne sont jamais stockées dans les findings,
   les métadonnées d'exécution ou les logs ; seuls des extraits masqués sont
   exposés.
@@ -585,7 +842,13 @@ d'un autre module ; ce point est vérifié par un test d'architecture.
 
 ## Limites connues à ce stade
 
-- Les phases 7 à 9 ne sont pas encore implémentées.
+- La phase 9 (durcissement final) n'est pas terminée. L'assistant IA, le CI/CD
+  et les déploiements GitLab sont implémentés mais désactivés par défaut.
+- L'intégration GitLab ne déclenche ni ne modifie aucun pipeline ou
+  déploiement et nécessite un jeton `read_api` ; les dépôts privés Git en
+  import restent volontairement non pris en charge.
+- L'assistant IA ne fournit ni streaming ni application automatique de
+  correction, et un seul adaptateur `openai_compatible` est disponible.
 - La sandbox n'installe aucune dépendance du projet : seuls pytest,
   pytest-cov, Jest et Vitest sont présents dans les images. Un test important
   une bibliothèque tierce (ou `node_modules`) échoue ; `npm`/`pip` ne peuvent
@@ -632,18 +895,36 @@ d'un autre module ; ce point est vérifié par un test d'architecture.
   n'a pas été testée manuellement.
 - Les imports sont synchrones pour ZIP et asynchrones pour Git ; le worker doit
   être redémarré après l'ajout d'une nouvelle tâche Celery.
-- L'analyse statique est heuristique : pas de résolution de types, de flux de
-  données ni de parseur JavaScript complet ; des faux positifs et faux négatifs
-  sont attendus. Semgrep et ESLint sont volontairement désactivés.
-- L'import SonarQube ne lance aucun scanner et n'envoie aucune source : il
-  dépend d'une analyse SonarQube préalable, de son profil de qualité et de sa
-  fraîcheur. Aucun paramètre de branche ou de pull request n'est envoyé ;
-  seule la branche par défaut de l'API est lue. Les hotspots de sécurité ne
-  sont pas interrogés (`/api/hotspots/search` n'est pas utilisé).
-- La compatibilité SonarQube a été vérifiée contre une API HTTP simulée
-  localement et le format documenté, pas contre une instance réelle ni
-  plusieurs versions. Une clé de projet erronée n'est pas validée en amont :
-  selon la version, l'API peut renvoyer une liste vide sans erreur.
+- L'analyse statique interne est heuristique : pas de résolution de types, de
+  flux de données ni de parseur JavaScript complet ; des faux positifs et faux
+  négatifs sont attendus.
+- Semgrep et ESLint n'utilisent que les règles et la configuration embarquées :
+  les règles maison, plugins et dépendances du projet sont volontairement
+  ignorés, donc des findings attendus par une équipe peuvent manquer. Les images
+  n'installent aucune dépendance du projet.
+- L'import SonarQube seul dépend d'une analyse SonarQube préalable, de son
+  profil de qualité et de sa fraîcheur. Le scanner optionnel produit sa propre
+  analyse mais **envoie le code source filtré au serveur configuré** : un
+  secret présent dans un fichier analysé peut y être transmis (les fichiers
+  sensibles usuels sont exclus de l'archive, pas les secrets dans le code).
+  Aucun paramètre de branche ou de pull request n'est envoyé ; seule la branche
+  par défaut est analysée. Les hotspots de sécurité ne sont pas importés
+  (`/api/hotspots/search` n'est pas utilisé).
+- Le scanner SonarQube a été vérifié avec SonarQube Community
+  `26.10.0.133078-community` et le scanner CLI `8.1.0` : une issue JavaScript
+  réelle a été importée. Les analyseurs Java et Python n'ont produit aucune
+  issue sur les fixtures utilisées ; les résultats dépendent des plugins du
+  serveur et, pour Java, des classes compilées. Aucune autre version de
+  SonarQube, aucun branchement, aucun hotspot et aucun plugin externe n'ont été
+  testés.
+- Le scanner exige au moins 1,5 Gio de mémoire (1 Gio échoue au démarrage du
+  pont Node.js) et un `/tmp` de 512 Mio ; il télécharge le moteur et les plugins
+  depuis le serveur SonarQube à chaque analyse, ce qui allonge la première
+  exécution. Un projet très volumineux ou un serveur lent peut atteindre le
+  délai de 240 s.
+- Une clé de projet erronée n'est pas validée en amont : selon la version,
+  l'API peut renvoyer une liste vide sans erreur. Le scanner, lui, crée le
+  projet SonarQube s'il n'existe pas (comportement natif du scanner).
 - Aucun proxy sortant, certificat client ou configuration d'entreprise n'est
   pris en charge pour l'appel SonarQube ; `SONARQUBE_VERIFY_TLS=false` doit
   rester réservé au développement.
@@ -746,6 +1027,94 @@ Sur PostgreSQL, dans le conteneur backend :
   réponses et les logs. Données de test supprimées : 0 utilisateur et 0 projet
   de smoke restants.
 
+### Complément analyseurs externes et scanner SonarQube (2026-10-25)
+
+Commandes réellement exécutées dans le conteneur backend, sur PostgreSQL, avec
+`DJANGO_SETTINGS_MODULE=config.settings.test` :
+
+- `pytest -q` : **530 passés, 14 ignorés** en 55,54 s (les 14 ignorés sont les
+  tests sandbox réels, exécutés séparément).
+- `ruff check .` : OK ; `black --check .` : 208 fichiers inchangés ;
+  `python manage.py check` : 0 problème.
+- `spectacular --validate` : exit 0, **28 chemins**, aucun avertissement.
+- Tests sandbox réels avec `RUN_SANDBOX_TESTS=1`, `SANDBOX_ENABLED=true`,
+  `SEMGREP_ENABLED=true`, `ESLINT_ENABLED=true` : **14 passés en 40,50 s**.
+
+Projet hostile réel (test sandbox) : fichiers `.semgrep.yml`, `eslint.config.js`
+avec code actif, `.eslintrc`, `package.json` avec `postinstall` et
+`sonar-project.properties` piégé. Résultat : Semgrep signale `eval` et
+`os.system` malgré le commentaire `nosemgrep`, ESLint signale `no-eval`
+malgré `.eslintrc`/`package.json`, aucune sentinelle n'apparaît dans les
+findings, avertissements ou statuts, et aucun conteneur ne reste après
+l'exécution. Le test vérifie aussi le délai réel, la troncature d'une sortie de
+2 Mo et l'image manquante.
+
+Banc d'essai réel du scanner, SonarQube Community
+`26.10.0.133078-community` démarré par le profil Compose, PostgreSQL dédié,
+mot de passe admin changé par `sonarqube-init`, jeton créé par l'API puis
+révoqué :
+
+- `sonarqube-init` : mot de passe administrateur configuré ; politique
+  (12 caractères, minuscule, majuscule, chiffre) vérifiée.
+- Projet de test avec `app.py`, `App.java`, `app.js` et un
+  `sonar-project.properties` piégé (`sonar.projectKey=evil-project`), analyse
+  complète via `execute_analysis_run`.
+- Scanner : `status=completed`, `exit_code=0`, `timed_out=false`, 53,4 s,
+  `sandboxed=true`, `source_egress=true`, aucune source dans les logs.
+- SonarQube : projet attendu créé (`1`), projet `evil-project` absent (`0`),
+  quality gate `SUCCESS`, mesures `ncloc=11`, `vulnerabilities=1`, une issue
+  `javascript:S1523`.
+- Import : `status=completed`, **1 finding SonarQube** importé, 5 findings au
+  total ; jeton absent des statuts, avertissements et findings.
+- Nettoyage : `0` conteneur portant le label d'analyse, suppression du projet
+  SonarQube `204`, révocation du jeton `204`, conteneurs et volumes du profil
+  supprimés après vérification.
+- Limites vérifiées par essais réels : 1 Gio de mémoire → le pont Node.js ne
+  démarre pas ; 1,5 Gio → scanner `exit 0` ; 512 Mio de `/tmp` et 256 PIDs
+  suffisent pour cette fixture. Le tas Node est borné à 512 Mio.
+
+Frontend après les changements : `tsc --noEmit` OK, ESLint **0 erreur**
+(10 avertissements `react-refresh` préexistants), Vitest **27 tests passés**,
+build Nitro OK.
+
+`docker compose --profile sonarqube --env-file .env.example config -q` : OK
+(contenu du fichier jamais affiché).
+
+### Trivy sur les images (2026-10-25)
+
+Scan réel avec `aquasec/trivy:0.76.1`, base de vulnérabilités mise à jour et
+téléchargée le 2026-10-25, options `image --scanners vuln
+--severity HIGH,CRITICAL`. Les images scannées sont celles utilisées par
+Compose (backend, worker, frontend, sandboxes) et les images de service.
+L'image frontend a été reconstruite après `npm ci` depuis le lockfile courant
+(`vite 8.1.6`, `zod 4.6.7`) : l'ancienne image contenait encore `vite 8.1.5`
+et `zod 3.25.76`, et les findings correspondants ont disparu après
+reconstruction.
+
+| Image | HIGH | CRITICAL | Détail principal |
+| --- | ---: | ---: | --- |
+| `codepulseai-dev-backend:latest` | 53 | 0 | 53 paquets OS Debian, aucun correctif distribué |
+| `codepulseai-dev-worker:latest` | 53 | 0 | identique au backend |
+| `codepulseai-dev-frontend:latest` | 113 | 6 | 119 entrées de paquets langage ; 118 avec correctif ; 6 critiques = Go stdlib dans les binaires `esbuild` (CVE-2024-24790, CVE-2025-68121) ; 1 HIGH sans correctif (`http-cache-semantics`) |
+| `codepulseai/test-python:local` | 44 | 0 | paquets OS Debian, aucun correctif distribué |
+| `codepulseai/test-node:local` | 67 | 4 | 57 entrées OS (56 HIGH, 1 CRITICAL `zlib1g` sans correctif) + 14 entrées langage (11 HIGH, 3 CRITICAL `tinypool` ×2 et `vitest` ×1, correctifs disponibles ; `http-cache-semantics` HIGH sans correctif) |
+| `codepulseai/sonar-scanner:local` | 113 | 0 | OS Amazon Linux 2023 uniquement, correctifs disponibles ; JAR Java non analysés |
+| `sonarqube:26.10.0.133078-community` | 0 | 0 | scan OS uniquement (Ubuntu 24.04) ; JAR Java non analysés |
+| `postgres:16-alpine` | 25 | 1 | binaire Go `gosu` (stdlib v1.24.6), correctifs disponibles |
+| `redis:7-alpine` | 0 | 0 | aucun HIGH/CRITICAL |
+| `curlimages/curl:8.16.0` | 25 | 2 | OpenSSL/libssh2 Alpine, correctifs disponibles |
+
+L'analyse des JAR Java de `sonar-scanner` et `sonarqube` n'a pas pu être
+réalisée : le téléchargement de la Java DB Trivy a échoué depuis
+`mirror.gcr.io` (`unexpected EOF`) puis `ghcr.io` (`PROTOCOL_ERROR`). Ces deux
+images ont donc été scannées avec `--pkg-types os`, ce qui limite le résultat
+aux paquets du système : `sonar-scanner` expose 113 HIGH Amazon Linux
+corrigeables, `sonarqube` n'expose aucun HIGH/CRITICAL OS. Ces scans ne
+permettent pas de conclure sur leurs bibliothèques Java. Ces résultats ne
+constituent pas une validation de sécurité : les paquets Debian sans
+correctif, les CVE des outils de développement frontend et les images de base
+restent à traiter en phase 9.
+
 ### Partie B — frontend et smoke E2E (2026-10-25)
 
 Commandes réellement exécutées :
@@ -784,24 +1153,108 @@ Parcours navigateur réel (Chrome contrôlé, backend et frontend Compose) :
   suppression : `0` utilisateur, `0` projet, `0` test run, `0` finding
   résiduel ; fixtures `.tmp` supprimées.
 
+### Étapes 1 à 4 — analyseurs, GitLab et assistant (2026-10-25)
+
+Commandes réellement exécutées dans les conteneurs de développement, code
+monté, avec PostgreSQL et Redis réels :
+
+- Backend : `DJANGO_SETTINGS_MODULE=config.settings.test pytest -q` →
+  **597 passés, 14 ignorés** en 105,35 s (après le correctif `User-Agent` et
+  modèle). Les 14 ignorés sont les tests sandbox
+  réels (`RUN_SANDBOX_TESTS=1`), exécutés séparément lors de l'étape 1 (14
+  passés, voir la section précédente). Sans la variable `DJANGO_SETTINGS_MODULE`
+  ni `--ds`, le conteneur hérite de `config.settings.dev` : les tests de comptes
+  ne sont alors pas représentatifs. La CI fixe `config.settings.test`.
+- `ruff check .` : OK ; `black --check .` : 246 fichiers inchangés.
+- `spectacular --validate` : code 0, **39 chemins**, dont les 6 endpoints
+  assistant et les 5 endpoints GitLab.
+- Frontend : `tsc --noEmit` OK ; `npm run lint` 0 erreur et 10 avertissements
+  `react-refresh` préexistants ; `vitest run` **35 tests / 5 fichiers** ;
+  `npm run build` OK (client, SSR et Nitro).
+- `trivy fs` : code 0, 0 vulnérabilité HIGH/CRITICAL et 0 misconfiguration sur
+  les cinq Dockerfiles ; les images sont détaillées ci-dessus.
+- `detect-secrets` : `hook_status=0` sur les fichiers suivis et non suivis. Le
+  baseline a été mis à jour pour le décalage des numéros de ligne ; les
+  fixtures de test sont marquées `pragma: allowlist secret`.
+
+Étape 1 — sélection des analyseurs : les tests backend couvrent le champ
+`analyzers` (validation, refus des analyseurs inconnus, exécution des seuls
+analyseurs demandés) et le frontend transmet la sélection. Les tests sandbox
+réels Semgrep/ESLint/scanner SonarQube ont été exécutés séparément et sont
+décrits dans la section précédente.
+
+Étapes 2 et 3 — GitLab en lecture seule : les tests utilisent un faux serveur
+GitLab local (pipelines, jobs, environnements, déploiements, erreurs, délais,
+pagination et isolation propriétaire) ; aucune instance GitLab réelle n'a été
+interrogée. Dans le navigateur, le dashboard et la sidebar affichent l'état
+réel `Off` de GitLab et « CI/CD désactivé par défaut ».
+
+Étape 4 — assistant : vérification HTTP réelle avec un serveur
+OpenAI-compatible factice local et un serveur Django temporaire configuré :
+
+- `GET /api/assistant/status/` → `200`, `configured=true`,
+  `provider=openai_compatible`, modèle `fake-assistant-model`.
+- Les quatre actions `explain`, `fix`, `snippet` et `ask` → `201`, réponse
+  issue du serveur factice, `provider` et `model` persistés, extrait limité aux
+  lignes 1-3 pour `snippet`, `finding_id` conservé pour `explain`/`fix`.
+- `GET .../assistant/messages/` → `200`, **4 messages**, limite 50, aucun
+  contenu simulé ; la clé factice n'apparaît ni dans les réponses ni dans les
+  logs.
+- Serveur temporaire avec `ASSISTANT_ENABLED=false` : statut `200`
+  (`enabled=false`, `reason=disabled`) et action → `503
+  assistant_not_configured`.
+- Isolation : un second utilisateur obtient `404` sur l'historique du projet.
+- Fournisseur réel Groq (diagnostic du 2026-10-25) : sans `User-Agent`
+  explicite, `/models` renvoie `403` Cloudflare « error 1010 » (blocage de
+  signature, pas un refus de clé) ; avec
+  `User-Agent: CodePulseAI/<version>`, `/models` renvoie `200` et 11 modèles.
+  Le modèle configuré `llama-3.3-70b-versatile` renvoie `404 model_not_found`
+  (absent de la liste accessible) ; les modèles `openai/gpt-oss-20b` et
+  `openai/gpt-oss-120b` répondent réellement (`200`, contenu non vide) avec
+  `max_tokens=700`. Le `.env` local doit être mis à jour avec un modèle
+  disponible puis le backend recréé ; aucun secret n'a été affiché et le
+  contenu applicatif a été vérifié avec le serveur factice.
+- Navigateur après redémarrage du serveur Vite (l'ancien module était encore
+  servi) : dashboard « AI Assistant configuré — ouvrir », sidebar `On`,
+  `/assistant` affiche le statut configuré, le fournisseur, le modèle, l'URL de
+  base, les formulaires et un historique vide `0 / 50`. L'état `Off` n'a pas
+  été observé en navigateur (le serveur temporaire désactivé n'était pas publié
+  sur l'hôte) ; il est couvert par les tests de rendu et la réponse `503`.
+
+Nettoyage : deux utilisateurs temporaires, leur projet, l'analyse et les
+4 messages ont été supprimés (contrôles : `0` message assistant, `0`
+utilisateur de test) ; les serveurs temporaires ont été arrêtés et les fichiers
+`/tmp`/`.tmp` de vérification supprimés.
+
 Non vérifié à ce stade : exécution de la pipeline GitLab CI sur une instance
 GitLab (le YAML et son schéma ont été validés localement, ainsi que les
-commandes équivalentes ; voir la section Intégration continue),
-dépôts Git privés (volontairement non pris en charge), exécution réelle de
-Semgrep/ESLint (désactivés), import contre une instance SonarQube réelle,
-lancement d'un SonarScanner, hotspots et branches SonarQube, résistance de la
-sandbox à des tentatives d'évasion non couvertes par les tests (seules les
-propriétés listées sont vérifiées), comportement sous charge aux limites de
-fichiers/octets, exécution derrière un runner isolé sans socket Docker, scan
-des images (phase 9), rendu PDF de rapports volumineux (plafonnés à 500
-findings), conformité PDF/A, accessibilité et impression navigateur des
-rapports, couverture Unicode au-delà des polices DejaVu, téléchargements
-concurrents, import Git via l'interface navigateur (l'import ZIP a été validé
-en E2E ; l'import Git reste vérifié côté backend), déploiement de production du
-frontend (build Cloudflare ; Compose utilise le serveur de développement),
-comportement réel en cas de XSS vis-à-vis du refresh token en `sessionStorage`,
-assistant IA (désactivé par défaut), Kubernetes et durcissement final
-(phase 9).
+commandes équivalentes ; voir la section Intégration continue), lecture réelle
+de pipelines et déploiements sur une instance GitLab (tests avec faux serveur
+uniquement), dépôts Git privés (volontairement non pris en charge), autres
+versions de SonarQube que `26.10.0.133078-community`, import d'issues
+Java/Python réelles (seule une issue JavaScript a été importée), branches,
+pull requests et hotspots SonarQube, scanner sur un projet volumineux ou proche
+du délai de 240 s, comportement du serveur SonarQube après réception des
+sources (rétention et suppression côté serveur), résistance de la sandbox à des
+tentatives d'évasion non couvertes par les tests (seules les propriétés listées
+sont vérifiées), comportement sous charge aux limites de fichiers/octets,
+exécution derrière un runner isolé sans socket Docker, rendu PDF de rapports
+volumineux (plafonnés à 500 findings), conformité PDF/A, accessibilité et
+impression navigateur des rapports, couverture Unicode au-delà des polices
+DejaVu, téléchargements concurrents, import Git via l'interface navigateur
+(l'import ZIP a été validé en E2E ; l'import Git reste vérifié côté backend),
+déploiement de production du frontend (build Cloudflare ; Compose utilise le
+serveur de développement), comportement réel en cas de XSS vis-à-vis du
+refresh token en `sessionStorage`, assistant via l'API et l'interface avec un
+fournisseur réel après mise à jour de `.env` (l'adaptateur a été validé par des
+appels Groq réels ; streaming et application automatique de correctifs non
+implémentés), état `Off` de l'assistant en navigateur, Kubernetes et
+durcissement final (phase 9). Les résultats Trivy sur les images sont reportés
+ci-dessus ;
+l'analyse des JAR Java de `sonar-scanner` et `sonarqube` n'a pas pu être
+réalisée (Java DB Trivy non téléchargeable), et les CVE sans version corrigée
+disponible dans les distributions de base ne peuvent pas être corrigées par
+une simple mise à jour de paquet et restent à traiter en phase 9.
 
 ## Licence
 

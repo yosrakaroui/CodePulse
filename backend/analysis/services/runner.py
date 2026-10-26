@@ -28,6 +28,7 @@ class AnalysisResult:
     truncated: bool = False
     all_failed: bool = True
     duration_ms: int = 0
+    scanned_paths: set[str] = field(default_factory=set, repr=False)
 
 
 def severity_counts(findings: Sequence[FindingPayload]) -> dict[str, int]:
@@ -142,6 +143,7 @@ def run_analysis(
 
         result.findings.extend(accepted)
         scanned_paths.update(output.scanned_paths)
+        result.scanned_paths.update(output.scanned_paths)
         result.analyzer_status[spec.name] = {
             "status": "completed",
             "findings": len(accepted),

@@ -66,9 +66,20 @@ describe("friendlyApiError", () => {
     expect(friendlyApiError(new ApiError(429, "throttled", "Too many requests"))).toBe(
       "Trop de requêtes. Réessayez dans quelques instants.",
     );
-    expect(friendlyApiError(new ApiError(503, "sandbox_disabled", "Disabled"))).toBe(
+    expect(
+      friendlyApiError(new ApiError(503, "gitlab_unavailable", "GitLab est injoignable.")),
+    ).toBe("GitLab est injoignable.");
+    expect(friendlyApiError(new ApiError(503, "sandbox_disabled", ""))).toBe(
       "Service momentanément indisponible. Réessayez dans quelques instants.",
     );
+    expect(
+      friendlyApiError(
+        new ApiError(504, "assistant_timeout", "Le fournisseur d'assistant n'a pas répondu."),
+      ),
+    ).toBe("Le fournisseur d'assistant n'a pas répondu.");
+    expect(
+      friendlyApiError(new ApiError(502, "assistant_invalid_response", "Réponse invalide.")),
+    ).toBe("Réponse invalide.");
   });
 
   it("retombe sur le message backend ou un message générique", () => {

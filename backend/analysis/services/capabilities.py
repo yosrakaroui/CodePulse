@@ -1,11 +1,21 @@
 from __future__ import annotations
 
-import shutil
 from importlib import metadata, util
 
 from django.conf import settings
 
 from analysis.services.registry import AnalyzerSpec, enabled_specs
+from analysis.services.sandbox_analyzers import (
+    ESLINT_SPEC,
+    SEMGREP_SPEC,
+    enabled_external_specs,
+    sandbox_analyzer_status,
+)
+from analysis.services.sonar_scanner import (
+    SCANNER_MEMORY_MB,
+    SCANNER_TMP_BYTES,
+    sonar_scanner_settings,
+)
 from analysis.services.sonarqube import SONAR_LIMITATIONS, sonarqube_settings
 
 DISCLAIMER = (
@@ -49,6 +59,7 @@ def _spec_payload(spec: AnalyzerSpec) -> dict:
         "applies_to_all_files": spec.languages is None,
         "requires_network": False,
         "executes_project_code": False,
+        "sandboxed": False,
         "version": _version(spec.library),
         "limitations": list(spec.limitations),
         "reason": "",
@@ -60,7 +71,6 @@ def _external_payload(
     name: str,
     label: str,
     description: str,
-    binary: str | None,
     requires_network: bool,
     executes_project_code: bool,
     limitations: tuple[str, ...],
@@ -69,9 +79,10 @@ def _external_payload(
     languages: list[str] | None = None,
     applies_to_all_files: bool = False,
     reason: str = "",
+    sandboxed: bool = False,
 ) -> dict:
     if available is None:
-        available = bool(binary) and shutil.which(binary) is not None
+        available = False
     return {
         "name": name,
         "label": label,
@@ -85,6 +96,7 @@ def _external_payload(
         "applies_to_all_files": applies_to_all_files,
         "requires_network": requires_network,
         "executes_project_code": executes_project_code,
+        "sandboxed": sandboxed,
         "version": None,
         "limitations": list(limitations),
         "reason": reason or EXTERNAL_DISABLED_REASON,
@@ -106,49 +118,67 @@ def _sonarqube_reason(sonar) -> str:
     return ""
 
 
+def available_analyzer_names() -> list[str]:
+    """Analyseurs réellement sélectionnables pour une exécution."""
+    return [
+        analyzer["name"]
+        for analyzer in capabilities_payload()["analyzers"]
+        if analyzer["enabled"] and analyzer["available"]
+    ]
+
+
 def capabilities_payload() -> dict:
     specs = enabled_specs()
     analyzers = [_spec_payload(spec) for spec in specs]
-    analyzers.extend(
-        [
+    for external_spec, limitations in (
+        (SEMGREP_SPEC, SEMGREP_SPEC.limitations),
+        (ESLINT_SPEC, ESLINT_SPEC.limitations),
+    ):
+        status = sandbox_analyzer_status(external_spec)
+        enabled = external_spec.enabled
+        if not enabled:
+            reason = (
+                f"Désactivé : définir {external_spec.enabled_setting}=true pour "
+                "l'exécuter dans la sandbox."
+            )
+        elif not status.available:
+            reason = {
+                "sandbox_disabled": "Sandbox Docker désactivée sur cette instance.",
+                "docker_unavailable": "Moteur Docker de la sandbox inaccessible.",
+                "image_missing": "Image de sandbox non construite.",
+                "sandbox_misconfigured": "Image de sandbox mal configurée.",
+            }.get(status.reason, "Sandbox de cet analyseur indisponible.")
+        else:
+            reason = ""
+        analyzers.append(
             _external_payload(
-                name="semgrep",
-                label="Semgrep (facultatif)",
-                description="Analyse multi-langages par règles ; non exécutée dans cette phase.",
-                binary="semgrep",
-                requires_network=True,
-                executes_project_code=False,
-                limitations=(
-                    "Dépendance externe non installée et non requise.",
-                    "Aucune règle distante n'est téléchargée.",
-                ),
-            ),
-            _external_payload(
-                name="eslint",
-                label="ESLint (facultatif)",
-                description="Analyse JavaScript/TypeScript ; non exécutée dans cette phase.",
-                binary="eslint",
+                name=external_spec.name,
+                label=external_spec.label,
+                description=external_spec.description,
                 requires_network=False,
-                executes_project_code=True,
-                limitations=(
-                    "Les configurations et plugins ESLint peuvent exécuter du code.",
-                    "Aucun fichier de configuration du projet n'est chargé.",
-                ),
-            ),
-        ]
-    )
+                executes_project_code=external_spec.executes_project_code,
+                limitations=limitations,
+                enabled=enabled,
+                available=enabled and status.available,
+                languages=sorted(external_spec.languages or []),
+                applies_to_all_files=external_spec.languages is None,
+                reason=reason,
+                sandboxed=True,
+            )
+        )
 
     sonar = sonarqube_settings()
     sonar_ready = sonar.enabled and sonar.config is not None
+    scanner = sonar_scanner_settings()
     analyzers.append(
         _external_payload(
             name="sonarqube",
-            label="Import SonarQube (facultatif)",
+            label="Import et scanner SonarQube (facultatif)",
             description=(
-                "Importe en lecture seule les issues d'une analyse SonarQube existante "
-                "via l'API Web. Aucun scanner n'est lancé et aucune source n'est envoyée."
+                "Importe en lecture seule les issues de l'API Web SonarQube. Le scanner "
+                "facultatif génère l'analyse dans la sandbox et envoie les sources "
+                "filtrées au serveur configuré."
             ),
-            binary=None,
             requires_network=sonar.enabled,
             executes_project_code=False,
             limitations=SONAR_LIMITATIONS,
@@ -157,21 +187,29 @@ def capabilities_payload() -> dict:
             languages=[],
             applies_to_all_files=True,
             reason=_sonarqube_reason(sonar),
+            sandboxed=scanner.enabled,
         )
     )
 
     enabled_analyzers = [spec.name for spec in specs]
+    enabled_analyzers.extend(spec.name for spec in enabled_external_specs())
     if sonar_ready:
         enabled_analyzers.append("sonarqube")
 
+    sandboxed_analyzers = [
+        spec.name for spec in enabled_external_specs() if sandbox_analyzer_status(spec).available
+    ]
     note = (
-        "Le contenu importé est lu et analysé sans être exécuté. "
+        "Semgrep et ESLint s'exécutent uniquement dans la sandbox Docker, sans réseau "
+        "et avec une configuration applicative ; les configurations du projet sont ignorées. "
         "Le détecteur de secrets utilise une copie temporaire supprimée immédiatement."
     )
     if sonar_ready:
+        note += " L'import SonarQube lit l'API Web en lecture seule."
+    if scanner.enabled:
         note += (
-            " L'import SonarQube lit uniquement l'API Web en lecture seule ; "
-            "aucune source n'est envoyée et aucun scanner n'est lancé."
+            " Le scanner SonarQube sandboxé envoie les sources filtrées au serveur "
+            "SonarQube configuré ; aucun code du projet n'est exécuté."
         )
 
     return {
@@ -189,14 +227,29 @@ def capabilities_payload() -> dict:
             "task_time_limit_seconds": settings.CELERY_TASK_TIME_LIMIT,
             "sonarqube_max_issues": settings.SONARQUBE_MAX_ISSUES,
             "sonarqube_timeout_seconds": settings.SONARQUBE_TIMEOUT_SECONDS,
+            "semgrep_timeout_seconds": settings.SEMGREP_TIMEOUT_SECONDS,
+            "eslint_timeout_seconds": settings.ESLINT_TIMEOUT_SECONDS,
+            "sonarqube_scanner_timeout_seconds": settings.SONARQUBE_SCANNER_TIMEOUT_SECONDS,
+            "sonarqube_scanner_memory_mb": SCANNER_MEMORY_MB,
+            "sonarqube_scanner_tmp_bytes": SCANNER_TMP_BYTES,
         },
         "execution": {
-            "mode": "static_only",
+            "mode": (
+                "static_and_sandbox"
+                if enabled_external_specs() or scanner.enabled
+                else "static_only"
+            ),
             "project_code_executed": False,
-            "network_access": sonar_ready,
-            "external_analyzers_executed": False,
+            "network_access": sonar_ready or scanner.enabled,
+            "external_analyzers_executed": bool(sandboxed_analyzers),
+            "sandboxed_analyzers": sandboxed_analyzers,
+            "sonarqube_scanner": {
+                "enabled": scanner.enabled,
+                "available": scanner.available,
+                "reason": scanner.reason,
+            },
             "read_only_imports": ["sonarqube"] if sonar_ready else [],
-            "source_egress": False,
+            "source_egress": scanner.enabled and scanner.available,
             "secret_values_persisted": False,
             "note": note,
         },

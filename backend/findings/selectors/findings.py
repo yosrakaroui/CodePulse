@@ -79,3 +79,7 @@ def get_finding_for_user(user, finding_id) -> Finding:
         _with_favorite_flag(Finding.objects.filter(project__owner=user), user),
         pk=finding_id,
     )
+
+
+def get_finding_for_project(project, finding_id) -> Finding:
+    return get_object_or_404(Finding.objects.filter(project=project), pk=finding_id)

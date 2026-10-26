@@ -38,8 +38,8 @@ def other_client(other_user) -> APIClient:
     return client
 
 
-def trigger(client, project):
-    return client.post(f"/api/projects/{project.id}/analyses/")
+def trigger(client, project, payload=None):
+    return client.post(f"/api/projects/{project.id}/analyses/", payload or {}, format="json")
 
 
 def test_analysis_endpoints_require_authentication(api_client, user):
@@ -71,6 +71,76 @@ def test_create_run_accepts_request_and_lists_it(auth_client, user, monkeypatch)
 
 def analysis_url(project):
     return f"/api/projects/{project.id}/analyses/"
+
+
+def test_create_run_stores_selected_analyzers(auth_client, user, monkeypatch):
+    monkeypatch.setattr("analysis.api.views.run_project_analysis", NoopTask())
+    project = make_project(user)
+
+    response = trigger(auth_client, project, {"analyzers": ["detect_secrets", "python_ast"]})
+
+    assert response.status_code == 202
+    assert response.json()["requested_analyzers"] == ["detect_secrets", "python_ast"]
+    run = AnalysisRun.objects.get(project=project)
+    assert run.requested_analyzers == ["detect_secrets", "python_ast"]
+
+
+def test_create_run_deduplicates_selected_analyzers(auth_client, user, monkeypatch):
+    monkeypatch.setattr("analysis.api.views.run_project_analysis", NoopTask())
+    project = make_project(user)
+
+    response = trigger(auth_client, project, {"analyzers": ["python_ast", "python_ast"]})
+
+    assert response.status_code == 202
+    assert response.json()["requested_analyzers"] == ["python_ast"]
+
+
+def test_unknown_analyzer_is_rejected(auth_client, user, monkeypatch):
+    monkeypatch.setattr("analysis.api.views.run_project_analysis", NoopTask())
+    project = make_project(user)
+
+    response = trigger(auth_client, project, {"analyzers": ["python_ast", "inconnu"]})
+
+    assert response.status_code == 400
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert "inconnu" in str(error["details"])
+    assert not AnalysisRun.objects.filter(project=project).exists()
+
+
+def test_empty_analyzer_selection_is_rejected(auth_client, user, monkeypatch):
+    monkeypatch.setattr("analysis.api.views.run_project_analysis", NoopTask())
+    project = make_project(user)
+
+    response = trigger(auth_client, project, {"analyzers": []})
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "validation_error"
+    assert not AnalysisRun.objects.filter(project=project).exists()
+
+
+def test_unavailable_analyzer_is_rejected(auth_client, user, monkeypatch):
+    monkeypatch.setattr("analysis.api.views.run_project_analysis", NoopTask())
+    project = make_project(user)
+
+    response = trigger(auth_client, project, {"analyzers": ["semgrep"]})
+
+    assert response.status_code == 400
+    assert "semgrep" in str(response.json()["error"]["details"])
+    assert not AnalysisRun.objects.filter(project=project).exists()
+
+
+def test_selected_internal_analyzers_are_the_only_ones_executed(auth_client, user, monkeypatch):
+    monkeypatch.setattr("analysis.api.views.run_project_analysis", NoopTask())
+    source = 'eval("1 + 1")\npassword = "mot-de-passe-tres-long"\n'  # pragma: allowlist secret
+    project = make_project(user, [make_source("app.py", source)])
+    run_id = trigger(auth_client, project, {"analyzers": ["detect_secrets"]}).json()["id"]
+
+    assert run_project_analysis.run(run_id) == "completed"
+
+    run = AnalysisRun.objects.get(id=run_id)
+    assert set(run.analyzer_status) == {"detect_secrets"}
+    assert run.analyzer_status["detect_secrets"]["status"] == "completed"
 
 
 def test_completed_run_is_available_through_detail(auth_client, user, monkeypatch):
@@ -195,7 +265,9 @@ def test_capabilities_expose_limits_and_disabled_external_tools(auth_client):
     external = {item["name"]: item for item in body["analyzers"] if item["kind"] == "external"}
     assert external["semgrep"]["enabled"] is False
     assert external["eslint"]["enabled"] is False
-    assert external["eslint"]["executes_project_code"] is True
+    assert external["eslint"]["executes_project_code"] is False
+    assert external["eslint"]["sandboxed"] is True
+    assert external["semgrep"]["sandboxed"] is True
     assert external["sonarqube"]["enabled"] is False
     assert external["sonarqube"]["available"] is False
     assert external["sonarqube"]["requires_network"] is False

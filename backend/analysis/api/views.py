@@ -10,7 +10,11 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from analysis.api.serializers import AnalysisCapabilitiesSerializer, AnalysisRunSerializer
+from analysis.api.serializers import (
+    AnalysisCapabilitiesSerializer,
+    AnalysisRunCreateSerializer,
+    AnalysisRunSerializer,
+)
 from analysis.models import AnalysisRun
 from analysis.selectors.runs import runs_for_project
 from analysis.services.capabilities import capabilities_payload
@@ -52,11 +56,17 @@ class ProjectAnalysisListCreateView(generics.ListCreateAPIView):
             raise DRFValidationError({"status": ["Valeur de statut invalide."]})
         return runs_for_project(project, status=status_value)
 
-    @extend_schema(request=None, responses={202: AnalysisRunSerializer})
+    @extend_schema(request=AnalysisRunCreateSerializer, responses={202: AnalysisRunSerializer})
     def create(self, request, *args, **kwargs):
         project = get_project_for_user(request.user, self.kwargs["project_id"])
+        payload = AnalysisRunCreateSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
         try:
-            run = create_analysis_run(project, request.user)
+            run = create_analysis_run(
+                project,
+                request.user,
+                analyzers=payload.validated_data.get("analyzers"),
+            )
         except AnalysisInProgress as exc:
             return _error_response(
                 request,

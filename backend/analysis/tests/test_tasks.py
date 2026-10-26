@@ -101,6 +101,25 @@ def test_all_analyzers_failed_marks_run_failed(user, monkeypatch):
     assert run.findings_count == 0
 
 
+def test_unavailable_selected_external_analyzer_does_not_fail_internal_analysis(user, monkeypatch):
+    monkeypatch.setattr(settings, "SEMGREP_ENABLED", True)
+    monkeypatch.setattr(settings, "SANDBOX_ENABLED", False)
+    project = vulnerable_project(user)
+    run = make_run(
+        project,
+        user,
+        requested_analyzers=["python_ast", "semgrep"],
+    )
+
+    assert execute_analysis_run(run.id) == "completed"
+
+    run.refresh_from_db()
+    assert run.status == AnalysisRun.Status.COMPLETED
+    assert run.analyzer_status["python_ast"]["status"] == "completed"
+    assert run.analyzer_status["semgrep"]["status"] == "unavailable"
+    assert run.analyzer_status["semgrep"]["reason"] == "sandbox_disabled"
+
+
 def test_run_without_files_fails_safely(user):
     project = vulnerable_project(user)
     run = make_run(project, user)

@@ -87,6 +87,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/assistant/status/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description État réel de l'assistant IA (aucun appel au fournisseur). */
+    get: operations["assistant_status_retrieve"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/auth/login/": {
     parameters: {
       query?: never;
@@ -271,6 +288,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/integrations/gitlab/status/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description État réel de l'intégration GitLab (aucun appel réseau). */
+    get: operations["integrations_gitlab_status_retrieve"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/projects/": {
     parameters: {
       query?: never;
@@ -351,6 +385,91 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/projects/{project_id}/assistant/ask/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description Répond à une question limitée au contexte du projet. */
+    post: operations["assistant_project_question_create"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/projects/{project_id}/assistant/findings/{finding_id}/explain/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description Explique un finding du projet à partir d'un extrait borné et masqué. */
+    post: operations["assistant_finding_explain_create"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/projects/{project_id}/assistant/findings/{finding_id}/fix/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description Propose une correction pour un finding, sans exécuter de code. */
+    post: operations["assistant_finding_fix_create"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/projects/{project_id}/assistant/messages/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Historique borné des réponses d'assistant du propriétaire. */
+    get: operations["assistant_messages_list"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/projects/{project_id}/assistant/snippet/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description Explique un extrait de fichier borné et masqué du projet. */
+    post: operations["assistant_snippet_explain_create"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/projects/{project_id}/dashboard/": {
     parameters: {
       query?: never;
@@ -375,6 +494,74 @@ export interface paths {
       cookie?: never;
     };
     get: operations["projects_findings_list"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/projects/{project_id}/gitlab/deployments/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Déploiements GitLab enregistrés pour le projet, en lecture seule. */
+    get: operations["gitlab_deployments_list"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/projects/{project_id}/gitlab/environments/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Environnements GitLab du projet, en lecture seule. */
+    get: operations["gitlab_environments_list"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/projects/{project_id}/gitlab/pipelines/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Derniers pipelines GitLab du projet, en lecture seule. */
+    get: operations["gitlab_pipelines_list"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/projects/{project_id}/gitlab/pipelines/{pipeline_id}/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Détail d'un pipeline GitLab et de ses jobs, en lecture seule. */
+    get: operations["gitlab_pipeline_retrieve"];
     put?: never;
     post?: never;
     delete?: never;
@@ -467,6 +654,42 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    AIMessage: {
+      /** Format: uuid */
+      readonly id: string;
+      /** Format: uuid */
+      readonly project_id: string;
+      /** Format: uuid */
+      readonly finding_id: string | null;
+      /** Type */
+      kind: components["schemas"]["AIMessageKindEnum"];
+      /** Question */
+      prompt: string;
+      /** Réponse */
+      response: string;
+      /** Fournisseur */
+      provider: string;
+      /** Modèle */
+      model: string;
+      /** Réponse tronquée */
+      truncated?: boolean;
+      /** Chemin */
+      file_path?: string;
+      /** Ligne de début */
+      line_start?: number | null;
+      /** Ligne de fin */
+      line_end?: number | null;
+      /** Format: date-time */
+      readonly created_at: string;
+    };
+    /**
+     * @description * `explain_finding` - Explication de finding
+     *     * `propose_fix` - Proposition de correction
+     *     * `explain_snippet` - Explication d'extrait
+     *     * `project_question` - Question sur le projet
+     * @enum {string}
+     */
+    AIMessageKindEnum: "explain_finding" | "propose_fix" | "explain_snippet" | "project_question";
     AnalysisCapabilities: {
       analyzers: components["schemas"]["AnalyzerCapability"][];
       enabled_analyzers: string[];
@@ -484,9 +707,13 @@ export interface components {
       /** Format: uuid */
       readonly project_id: string;
       /** État */
-      readonly status: components["schemas"]["StatusEnum"];
-      /** État des analyseurs */
-      readonly analyzer_status: unknown;
+      readonly status: components["schemas"]["RunStatusEnum"];
+      /** Analyseurs demandés */
+      readonly requested_analyzers: unknown;
+      /** @description Statut par analyseur. Les analyseurs sandbox ajoutent sandboxed, executes_project_code et, pour SonarQube, le détail scanner. */
+      readonly analyzer_status: {
+        [key: string]: unknown;
+      };
       /** Comptes par sévérité */
       readonly severity_counts: unknown;
       /** Avertissements */
@@ -512,16 +739,39 @@ export interface components {
       name: string;
       label: string;
       description: string;
-      kind: components["schemas"]["KindEnum"];
+      kind: components["schemas"]["AnalyzerCapabilityKindEnum"];
       enabled: boolean;
       available: boolean;
       languages: string[];
       applies_to_all_files: boolean;
       requires_network: boolean;
       executes_project_code: boolean;
+      sandboxed: boolean;
       version: string | null;
       limitations: string[];
       reason: string;
+    };
+    /**
+     * @description * `builtin` - builtin
+     *     * `external` - external
+     * @enum {string}
+     */
+    AnalyzerCapabilityKindEnum: "builtin" | "external";
+    AssistantHistory: {
+      count: number;
+      limit: number;
+      results: components["schemas"]["AIMessage"][];
+    };
+    AssistantStatus: {
+      enabled: boolean;
+      configured: boolean;
+      reason: string;
+      message: string;
+      provider: string;
+      base_url: string;
+      model: string;
+      token_configured: boolean;
+      timeout_seconds: number;
     };
     CurrentOverview: {
       scope: string;
@@ -600,6 +850,51 @@ export interface components {
         [key: string]: string;
       };
     };
+    DeploymentJob: {
+      id: number;
+      name: string;
+      link: string;
+    };
+    DeploymentListResponse: {
+      configured: boolean;
+      read_only: boolean;
+      reason: string;
+      message: string;
+      project_path: string;
+      base_url: string;
+      truncated: boolean;
+      results: components["schemas"]["DeploymentSummary"][];
+    };
+    DeploymentSummary: {
+      id: number;
+      iid: number | null;
+      status: string;
+      ref: string;
+      commit_sha: string;
+      environment: string;
+      created_at: string | null;
+      updated_at: string | null;
+      finished_at: string | null;
+      job: components["schemas"]["DeploymentJob"] | null;
+      link: string;
+    };
+    EnvironmentListResponse: {
+      configured: boolean;
+      read_only: boolean;
+      reason: string;
+      message: string;
+      project_path: string;
+      base_url: string;
+      truncated: boolean;
+      results: components["schemas"]["EnvironmentSummary"][];
+    };
+    EnvironmentSummary: {
+      id: number;
+      name: string;
+      state: string;
+      link: string;
+      last_deployment: components["schemas"]["DeploymentSummary"] | null;
+    };
     Finding: {
       /** Format: uuid */
       readonly id: string;
@@ -638,6 +933,9 @@ export interface components {
       readonly is_favorite: boolean;
       /** Format: date-time */
       readonly created_at: string;
+    };
+    FindingActionRequestRequest: {
+      question?: string;
     };
     /**
      * @description * `security` - Sécurité
@@ -681,6 +979,14 @@ export interface components {
       name?: string;
       description?: string;
     };
+    GitLabStatus: {
+      enabled: boolean;
+      configured: boolean;
+      reason: string;
+      message: string;
+      base_url: string;
+      token_configured: boolean;
+    };
     HealthCheck: {
       status: string;
     };
@@ -715,12 +1021,6 @@ export interface components {
      * @enum {string}
      */
     ImportStatusEnum: "pending" | "running" | "completed" | "failed";
-    /**
-     * @description * `builtin` - builtin
-     *     * `external` - external
-     * @enum {string}
-     */
-    KindEnum: "builtin" | "external";
     LoginRequest: {
       email: string;
       password: string;
@@ -814,10 +1114,60 @@ export interface components {
       description?: string;
       /** Clé de projet SonarQube */
       sonarqube_project_key?: string;
+      /** Chemin de projet GitLab */
+      gitlab_project_path?: string;
     };
     PatchedUserRequest: {
       /** Nom affiché */
       display_name?: string;
+    };
+    PipelineDetailResponse: {
+      configured: boolean;
+      read_only: boolean;
+      reason: string;
+      message: string;
+      project_path: string;
+      base_url: string;
+      truncated: boolean;
+      pipeline: components["schemas"]["PipelineSummary"];
+      stages: string[];
+      jobs: components["schemas"]["PipelineJob"][];
+    };
+    PipelineJob: {
+      id: number;
+      name: string;
+      stage: string;
+      status: string;
+      duration_seconds: number | null;
+      allow_failure: boolean;
+      created_at: string | null;
+      started_at: string | null;
+      finished_at: string | null;
+      link: string;
+    };
+    PipelineListResponse: {
+      configured: boolean;
+      read_only: boolean;
+      reason: string;
+      message: string;
+      project_path: string;
+      base_url: string;
+      truncated: boolean;
+      results: components["schemas"]["PipelineSummary"][];
+    };
+    PipelineSummary: {
+      id: number;
+      iid: number | null;
+      status: string;
+      branch: string;
+      commit_sha: string;
+      commit_short_id: string;
+      duration_seconds: number | null;
+      source: string;
+      created_at: string | null;
+      updated_at: string | null;
+      finished_at: string | null;
+      link: string;
     };
     Project: {
       /** Format: uuid */
@@ -835,6 +1185,8 @@ export interface components {
       readonly import_error: string;
       /** Clé de projet SonarQube */
       sonarqube_project_key?: string;
+      /** Chemin de projet GitLab */
+      gitlab_project_path?: string;
       readonly files_count: number;
       readonly skipped_files_count: number;
       /** Format: date-time */
@@ -920,12 +1272,17 @@ export interface components {
       last_completed_at: string | null;
       timeline: components["schemas"]["RunSummary"][];
     };
+    ProjectQuestionRequestRequest: {
+      question: string;
+    };
     ProjectRequest: {
       /** Nom */
       name: string;
       description?: string;
       /** Clé de projet SonarQube */
       sonarqube_project_key?: string;
+      /** Chemin de projet GitLab */
+      gitlab_project_path?: string;
     };
     ReadinessChecks: {
       database: components["schemas"]["HealthCheck"];
@@ -1115,6 +1472,14 @@ export interface components {
       };
       top_files: components["schemas"]["TopFile"][];
     };
+    /**
+     * @description * `pending` - En attente
+     *     * `running` - En cours
+     *     * `completed` - Terminée
+     *     * `failed` - Échouée
+     * @enum {string}
+     */
+    RunStatusEnum: "pending" | "running" | "completed" | "failed";
     RunSummary: {
       /** Format: uuid */
       id: string;
@@ -1147,6 +1512,12 @@ export interface components {
       /** @default 0 */
       info: number;
     };
+    SnippetRequestRequest: {
+      file_path: string;
+      line_start?: number;
+      line_end?: number;
+      question?: string;
+    };
     /**
      * @description * `manual` - Manuel
      *     * `zip` - Archive ZIP
@@ -1154,14 +1525,6 @@ export interface components {
      * @enum {string}
      */
     SourceTypeEnum: "manual" | "zip" | "git";
-    /**
-     * @description * `pending` - En attente
-     *     * `running` - En cours
-     *     * `completed` - Terminée
-     *     * `failed` - Échouée
-     * @enum {string}
-     */
-    StatusEnum: "pending" | "running" | "completed" | "failed";
     TestCapabilities: {
       enabled: boolean;
       available: boolean;
@@ -1189,7 +1552,7 @@ export interface components {
       /** Format: uuid */
       readonly project_id: string;
       /** État */
-      readonly status: components["schemas"]["StatusEnum"];
+      readonly status: components["schemas"]["RunStatusEnum"];
       readonly framework: components["schemas"]["FrameworkEnum"];
       /** Commande allowlistée */
       readonly command: string;
@@ -1232,7 +1595,7 @@ export interface components {
       /** Format: uuid */
       readonly project_id: string;
       /** État */
-      readonly status: components["schemas"]["StatusEnum"];
+      readonly status: components["schemas"]["RunStatusEnum"];
       readonly framework: components["schemas"]["FrameworkEnum"];
       /** Commande allowlistée */
       readonly command: string;
@@ -1467,6 +1830,25 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AnalysisCapabilities"];
+        };
+      };
+    };
+  };
+  assistant_status_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AssistantStatus"];
         };
       };
     };
@@ -1775,6 +2157,25 @@ export interface operations {
       };
     };
   };
+  integrations_gitlab_status_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitLabStatus"];
+        };
+      };
+    };
+  };
   projects_list: {
     parameters: {
       query?: {
@@ -1987,6 +2388,137 @@ export interface operations {
       };
     };
   };
+  assistant_project_question_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProjectQuestionRequestRequest"];
+        "application/x-www-form-urlencoded": components["schemas"]["ProjectQuestionRequestRequest"];
+        "multipart/form-data": components["schemas"]["ProjectQuestionRequestRequest"];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AIMessage"];
+        };
+      };
+    };
+  };
+  assistant_finding_explain_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        finding_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["FindingActionRequestRequest"];
+        "application/x-www-form-urlencoded": components["schemas"]["FindingActionRequestRequest"];
+        "multipart/form-data": components["schemas"]["FindingActionRequestRequest"];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AIMessage"];
+        };
+      };
+    };
+  };
+  assistant_finding_fix_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        finding_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["FindingActionRequestRequest"];
+        "application/x-www-form-urlencoded": components["schemas"]["FindingActionRequestRequest"];
+        "multipart/form-data": components["schemas"]["FindingActionRequestRequest"];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AIMessage"];
+        };
+      };
+    };
+  };
+  assistant_messages_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AssistantHistory"];
+        };
+      };
+    };
+  };
+  assistant_snippet_explain_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SnippetRequestRequest"];
+        "application/x-www-form-urlencoded": components["schemas"]["SnippetRequestRequest"];
+        "multipart/form-data": components["schemas"]["SnippetRequestRequest"];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AIMessage"];
+        };
+      };
+    };
+  };
   projects_dashboard_retrieve: {
     parameters: {
       query?: {
@@ -2053,6 +2585,91 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PaginatedFindingList"];
+        };
+      };
+    };
+  };
+  gitlab_deployments_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DeploymentListResponse"];
+        };
+      };
+    };
+  };
+  gitlab_environments_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EnvironmentListResponse"];
+        };
+      };
+    };
+  };
+  gitlab_pipelines_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PipelineListResponse"];
+        };
+      };
+    };
+  };
+  gitlab_pipeline_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pipeline_id: number;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PipelineDetailResponse"];
         };
       };
     };

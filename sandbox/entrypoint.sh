@@ -26,7 +26,11 @@ if ! : > "$output_file"; then
   exit 98
 fi
 
-ulimit -f 65536 2>/dev/null || true
+file_limit="${CODEPULSE_FILE_LIMIT_KB:-65536}"
+case "$file_limit" in
+  ''|*[!0-9]*) file_limit=65536 ;;
+esac
+ulimit -f "$file_limit" 2>/dev/null || true
 
 "$@" >>"$output_file" 2>&1
 status=$?

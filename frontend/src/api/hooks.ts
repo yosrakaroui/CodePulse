@@ -11,6 +11,22 @@ import {
 import { logout, updateProfile } from "./auth";
 import { getDashboard, getDashboardHistory, getProjectDashboard } from "./dashboard";
 import { getHealth } from "./health";
+import {
+  getAssistantStatus,
+  explainFinding,
+  explainSnippet,
+  askProject,
+  listAssistantMessages,
+  proposeFix,
+} from "./assistant";
+import {
+  getGitLabPipeline,
+  getGitLabStatus,
+  listGitLabDeployments,
+  listGitLabEnvironments,
+  listGitLabPipelines,
+  setProjectGitLabPath,
+} from "./integrations";
 import { listFindings, setFindingFavorite, type FindingFilters } from "./findings";
 import {
   getProjectFile,
@@ -154,7 +170,8 @@ export function useAnalysis(analysisId: string | null | undefined) {
 export function useCreateAnalysis() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (projectId: string) => createAnalysis(projectId),
+    mutationFn: ({ projectId, analyzers }: { projectId: string; analyzers?: string[] }) =>
+      createAnalysis(projectId, analyzers),
     onSuccess: (run) => {
       queryClient.setQueryData(queryKeys.analysis(run.id), run);
       void queryClient.invalidateQueries({ queryKey: queryKeys.analyses(run.project_id) });
@@ -303,6 +320,148 @@ export function useDownloadReport() {
     mutationFn: ({ analysisId, format }: { analysisId: string; format: ReportFormat }) =>
       downloadReport(analysisId, format),
     onSuccess: (file) => saveDownloadedFile(file),
+  });
+}
+
+export function useGitLabStatus() {
+  return useQuery({
+    queryKey: queryKeys.gitlabStatus,
+    queryFn: getGitLabStatus,
+    staleTime: 60_000,
+  });
+}
+
+export function useGitLabPipelines(projectId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.gitlabPipelines(projectId ?? ""),
+    queryFn: () => listGitLabPipelines(projectId as string),
+    enabled: !!projectId && enabled,
+    staleTime: 15_000,
+  });
+}
+
+export function useGitLabPipeline(
+  projectId: string | undefined,
+  pipelineId: number | null,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: queryKeys.gitlabPipeline(projectId ?? "", pipelineId ?? -1),
+    queryFn: () => getGitLabPipeline(projectId as string, pipelineId as number),
+    enabled: !!projectId && pipelineId !== null && enabled,
+    staleTime: 15_000,
+  });
+}
+
+export function useGitLabEnvironments(projectId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.gitlabEnvironments(projectId ?? ""),
+    queryFn: () => listGitLabEnvironments(projectId as string),
+    enabled: !!projectId && enabled,
+    staleTime: 15_000,
+  });
+}
+
+export function useGitLabDeployments(projectId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.gitlabDeployments(projectId ?? ""),
+    queryFn: () => listGitLabDeployments(projectId as string),
+    enabled: !!projectId && enabled,
+    staleTime: 15_000,
+  });
+}
+
+export function useSetProjectGitLabPath() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ projectId, path }: { projectId: string; path: string }) =>
+      setProjectGitLabPath(projectId, path),
+    onSuccess: (project) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.gitlabPipelines(project.id) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.gitlabEnvironments(project.id) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.gitlabDeployments(project.id) });
+    },
+  });
+}
+
+export function useAssistantStatus() {
+  return useQuery({
+    queryKey: queryKeys.assistantStatus,
+    queryFn: getAssistantStatus,
+    staleTime: 60_000,
+  });
+}
+
+export function useAssistantMessages(projectId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.assistantMessages(projectId ?? ""),
+    queryFn: () => listAssistantMessages(projectId as string),
+    enabled: !!projectId && enabled,
+    staleTime: 10_000,
+  });
+}
+
+export function useExplainFinding(projectId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ findingId, question }: { findingId: string; question?: string }) =>
+      explainFinding(projectId as string, findingId, question),
+    onSuccess: () => {
+      if (projectId) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.assistantMessages(projectId),
+        });
+      }
+    },
+  });
+}
+
+export function useProposeFix(projectId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ findingId, question }: { findingId: string; question?: string }) =>
+      proposeFix(projectId as string, findingId, question),
+    onSuccess: () => {
+      if (projectId) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.assistantMessages(projectId),
+        });
+      }
+    },
+  });
+}
+
+export function useExplainSnippet(projectId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: {
+      file_path: string;
+      line_start?: number;
+      line_end?: number;
+      question?: string;
+    }) => explainSnippet(projectId as string, payload),
+    onSuccess: () => {
+      if (projectId) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.assistantMessages(projectId),
+        });
+      }
+    },
+  });
+}
+
+export function useAskProject(projectId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (question: string) => askProject(projectId as string, question),
+    onSuccess: () => {
+      if (projectId) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.assistantMessages(projectId),
+        });
+      }
+    },
   });
 }
 

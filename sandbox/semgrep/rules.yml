@@ -1,0 +1,105 @@
+rules:
+  - id: codepulse.python.eval-exec
+    languages: [python]
+    message: Appel direct à eval/exec, qui peut exécuter du code arbitraire.
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: high
+      remediation: Remplacer eval/exec par une logique explicite et valider les entrées.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+
+  - id: codepulse.python.shell-true
+    languages: [python]
+    message: Sous-processus lancé avec shell=True, exposé aux injections de commandes.
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: high
+      remediation: Passer une liste d'arguments et laisser shell=False.
+    pattern-either:
+      - pattern: subprocess.$FUNC(..., shell=True, ...)
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+
+  - id: codepulse.python.unsafe-deserialization
+    languages: [python]
+    message: Désérialisation non sûre (pickle ou YAML non sécurisé).
+    severity: WARNING
+    metadata:
+      category: security
+      confidence: medium
+      remediation: Utiliser un format de données sûr et un loader YAML SafeLoader.
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+      - pattern: yaml.load(..., Loader=yaml.Loader, ...)
+      - pattern: yaml.load(..., Loader=yaml.UnsafeLoader, ...)
+      - pattern: yaml.load(..., Loader=yaml.FullLoader, ...)
+
+  - id: codepulse.python.tls-verification-disabled
+    languages: [python]
+    message: Vérification TLS désactivée dans un appel HTTP.
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: high
+      remediation: Supprimer verify=False et fournir un certificat de confiance.
+    pattern-either:
+      - pattern: requests.$FUNC(..., verify=False, ...)
+      - pattern: httpx.$FUNC(..., verify=False, ...)
+
+  - id: codepulse.javascript.eval
+    languages: [javascript]
+    message: Exécution dynamique de code JavaScript (eval ou Function).
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: high
+      remediation: Supprimer eval/new Function et traiter les données comme des valeurs.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: document.write(...)
+
+  - id: codepulse.javascript.child-process
+    languages: [javascript]
+    message: Exécution de commande système depuis JavaScript.
+    severity: WARNING
+    metadata:
+      category: security
+      confidence: medium
+      remediation: Éviter les commandes système ou valider strictement les arguments.
+    pattern-either:
+      - pattern: require('child_process').exec(...)
+      - pattern: require("child_process").exec(...)
+      - pattern: require('child_process').execSync(...)
+      - pattern: require("child_process").execSync(...)
+      - pattern: child_process.exec(...)
+      - pattern: child_process.execSync(...)
+
+  - id: codepulse.javascript.weak-hash
+    languages: [javascript]
+    message: Algorithme de hash faible (MD5 ou SHA-1) utilisé pour la sécurité.
+    severity: WARNING
+    metadata:
+      category: security
+      confidence: low
+      remediation: Utiliser SHA-256 ou un algorithme adapté au cas d'usage.
+    pattern-either:
+      - pattern: crypto.createHash('md5')
+      - pattern: crypto.createHash("md5")
+      - pattern: crypto.createHash('sha1')
+      - pattern: crypto.createHash("sha1")
+
+  - id: codepulse.javascript.innerHTML
+    languages: [javascript]
+    message: Affectation directe à innerHTML, risque d'injection HTML.
+    severity: WARNING
+    metadata:
+      category: security
+      confidence: medium
+      remediation: Utiliser textContent ou sanitizer les contenus non fiables.
+    pattern: $ELEMENT.innerHTML = $VALUE

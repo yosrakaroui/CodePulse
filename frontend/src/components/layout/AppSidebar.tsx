@@ -21,7 +21,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useApiHealth } from "@/api/hooks";
+import { useApiHealth, useAssistantStatus, useGitLabStatus } from "@/api/hooks";
 import { ProjectSwitcher } from "@/components/projects/ProjectSwitcher";
 import { ProjectImportDialog } from "@/components/projects/ProjectImportDialog";
 
@@ -34,9 +34,9 @@ const analysisChildren = [
 
 const rest = [
   { to: "/testing", label: "Testing", icon: FlaskConical },
-  { to: "/cicd", label: "CI/CD", icon: GitMerge, badge: "Off" },
+  { to: "/cicd", label: "CI/CD", icon: GitMerge },
   { to: "/deployments", label: "Deployments", icon: Rocket },
-  { to: "/assistant", label: "AI Assistant", icon: Bot, badge: "Off" },
+  { to: "/assistant", label: "AI Assistant", icon: Bot },
   { to: "/reports", label: "Reports", icon: FileText },
   { to: "/settings", label: "Settings", icon: Settings },
 ] as const;
@@ -50,6 +50,10 @@ export function AppSidebar() {
   const [open, setOpen] = useState(true);
   const [dismissed, setDismissed] = useState(false);
   const health = useApiHealth();
+  const gitlab = useGitLabStatus();
+  const gitlabOn = gitlab.data?.configured === true;
+  const assistant = useAssistantStatus();
+  const assistantOn = assistant.data?.configured === true;
 
   const healthUp = health.data?.status === "ok";
   const healthLabel = health.isLoading
@@ -101,35 +105,69 @@ export function AppSidebar() {
             ))}
           </div>
         )}
-        {rest.map((r) => (
-          <Link key={r.to} to={r.to} className={cn(item, path === r.to && active)}>
-            <r.icon className="size-4" /> <span className="flex-1">{r.label}</span>
-            {"badge" in r && (
-              <span className="rounded-full bg-muted px-1.5 py-px text-[10px] text-muted-foreground">
-                {r.badge}
-              </span>
-            )}
-          </Link>
-        ))}
+        {rest.map((r) => {
+          const gitlabItem = r.to === "/cicd" || r.to === "/deployments";
+          const assistantItem = r.to === "/assistant";
+          const badge = gitlabItem ? gitlab.data : assistantItem ? assistant.data : undefined;
+          const badgeOn = gitlabItem ? gitlabOn : assistantOn;
+          const badgeTitle = gitlabItem
+            ? gitlab.data?.message || "Intégration GitLab configurée"
+            : assistant.data?.message || "Assistant IA configuré";
+          return (
+            <Link key={r.to} to={r.to} className={cn(item, path === r.to && active)}>
+              <r.icon className="size-4" /> <span className="flex-1">{r.label}</span>
+              {badge && (
+                <span
+                  title={badgeTitle}
+                  className={cn(
+                    "rounded-full px-1.5 py-px text-[10px]",
+                    badgeOn ? "bg-success/15 text-success" : "bg-muted text-muted-foreground",
+                  )}
+                >
+                  {badgeOn ? "On" : "Off"}
+                </span>
+              )}
+            </Link>
+          );
+        })}
 
         <div className="mt-6 rounded-lg border bg-card p-3">
           <div className="mb-2 flex items-center gap-2 font-medium">
-            <span className="grid size-7 place-items-center rounded-md bg-violet/80">
+            <span
+              className={cn(
+                "grid size-7 place-items-center rounded-md",
+                assistantOn ? "bg-violet/80" : "bg-muted",
+              )}
+            >
               <Bot className="size-4" />
             </span>
             AI Assistant
-            <span className="ml-auto rounded-full bg-muted px-1.5 py-px text-[9.5px] text-muted-foreground">
-              Désactivé
-            </span>
+            {assistant.data && (
+              <span
+                title={assistant.data.message || "État réel de l'assistant"}
+                className={cn(
+                  "ml-auto rounded-full px-1.5 py-px text-[9.5px]",
+                  assistantOn ? "bg-success/15 text-success" : "bg-muted text-muted-foreground",
+                )}
+              >
+                {assistantOn ? "On" : "Off"}
+              </span>
+            )}
           </div>
-          <p className="mb-3 text-[11.5px] leading-snug text-muted-foreground">
-            L'assistant IA est désactivé par défaut. Consultez l'état du module.
+          <p className="mb-3 truncate text-[11.5px] leading-snug text-muted-foreground">
+            {assistant.isLoading
+              ? "Vérification de l'état de l'assistant…"
+              : assistant.isError
+                ? "État de l'assistant indisponible."
+                : assistantOn
+                  ? `${assistant.data?.provider} · ${assistant.data?.model}`
+                  : assistant.data?.message || "Assistant IA désactivé par défaut."}
           </p>
           <Link
             to="/assistant"
             className="flex items-center justify-center gap-1 rounded-md border bg-card py-1.5 text-[12px] font-medium hover:border-primary/60"
           >
-            Voir l'état <ArrowRight className="size-3.5" />
+            {assistantOn ? "Ouvrir l'assistant" : "Voir l'état"} <ArrowRight className="size-3.5" />
           </Link>
         </div>
       </nav>

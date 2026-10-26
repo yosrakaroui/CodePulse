@@ -1,10 +1,12 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from projects.models import Project, ProjectFile
 from projects.services.exceptions import ProjectImportError
 from projects.services.git_url import validate_git_url
 from projects.services.naming import sanitize_project_name
+from projects.validators import gitlab_project_path_validator
 
 
 class ProjectSerializer(serializers.ModelSerializer):
@@ -19,6 +21,7 @@ class ProjectSerializer(serializers.ModelSerializer):
             "import_status",
             "import_error",
             "sonarqube_project_key",
+            "gitlab_project_path",
             "files_count",
             "skipped_files_count",
             "created_at",
@@ -40,6 +43,16 @@ class ProjectSerializer(serializers.ModelSerializer):
         cleaned = sanitize_project_name(value, "")
         if not cleaned:
             raise serializers.ValidationError("Le nom du projet est requis.")
+        return cleaned
+
+    def validate_gitlab_project_path(self, value: str) -> str:
+        cleaned = (value or "").strip()
+        if not cleaned:
+            return ""
+        try:
+            gitlab_project_path_validator(cleaned)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(list(exc.messages)) from exc
         return cleaned
 
 

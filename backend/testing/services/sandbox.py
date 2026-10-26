@@ -11,15 +11,18 @@ from dataclasses import dataclass
 from django.conf import settings
 
 from testing.services.exceptions import SandboxUnavailable
-from testing.services.frameworks import FrameworkSpec, spec_for
+from testing.services.frameworks import IMAGE_NAME_RE, FrameworkSpec, spec_for
 from testing.services.packaging import SourceArchive
 
 CONTAINER_PREFIX = "codepulse-test-"
 RUN_LABEL = "codepulse.test_run"
+ANALYSIS_CONTAINER_PREFIX = "codepulse-analysis-"
+ANALYSIS_RUN_LABEL = "codepulse.analysis_run"
 DOCKER_TIMEOUT_SECONDS = 10
 WORKSPACE_TMPFS_BYTES = 64 * 1024 * 1024
 TMP_TMPFS_BYTES = 128 * 1024 * 1024
 TMPFS_UID_GID = "uid=1000,gid=1000"
+NETWORK_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,14 +49,15 @@ def _docker_binary() -> str | None:
     return shutil.which("docker")
 
 
-def sandbox_status(framework: str) -> SandboxStatus:
-    spec = spec_for(framework)
-    image = spec.image
+def sandbox_image_status(image: str, name: str) -> SandboxStatus:
+    """Vérifie le moteur Docker et la présence de l'image, sans lancer de conteneur."""
+    if not IMAGE_NAME_RE.fullmatch(image):
+        return SandboxStatus(name, False, "sandbox_misconfigured", image)
     if not settings.SANDBOX_ENABLED:
-        return SandboxStatus(framework, False, "sandbox_disabled", image)
+        return SandboxStatus(name, False, "sandbox_disabled", image)
     docker = _docker_binary()
     if docker is None:
-        return SandboxStatus(framework, False, "docker_unavailable", image)
+        return SandboxStatus(name, False, "docker_unavailable", image)
     try:
         probe = subprocess.run(
             [docker, "image", "inspect", "--format", "{{.Id}}", image],
@@ -62,10 +66,15 @@ def sandbox_status(framework: str) -> SandboxStatus:
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
-        return SandboxStatus(framework, False, "docker_unavailable", image)
+        return SandboxStatus(name, False, "docker_unavailable", image)
     if probe.returncode != 0:
-        return SandboxStatus(framework, False, "image_missing", image)
-    return SandboxStatus(framework, True, "sandbox_ready", image)
+        return SandboxStatus(name, False, "image_missing", image)
+    return SandboxStatus(name, True, "sandbox_ready", image)
+
+
+def sandbox_status(framework: str) -> SandboxStatus:
+    spec = spec_for(framework)
+    return sandbox_image_status(spec.image, framework)
 
 
 def require_sandbox(framework: str) -> SandboxStatus:
@@ -95,9 +104,9 @@ def _cpus() -> str:
     return f"{value:g}"
 
 
-def _container_name(run_id: str) -> str:
+def _container_name(run_id: str, prefix: str = CONTAINER_PREFIX) -> str:
     safe = re.sub(r"[^A-Za-z0-9_.-]", "", str(run_id))[:48]
-    return f"{CONTAINER_PREFIX}{safe or 'run'}"
+    return f"{prefix}{safe or 'run'}"
 
 
 def _timeout_seconds(value: int | None) -> int:
@@ -115,13 +124,49 @@ def _output_bytes() -> int:
     )
 
 
-def docker_command(spec: FrameworkSpec, *, run_id: str) -> list[str]:
+def validated_network(value: str | None) -> str:
+    candidate = (value or "none").strip() or "none"
+    if candidate == "host" or candidate.startswith("container:"):
+        raise SandboxUnavailable(
+            "Le réseau configuré pour la sandbox est interdit.",
+            code="sandbox_misconfigured",
+        )
+    if not NETWORK_NAME_RE.fullmatch(candidate):
+        raise SandboxUnavailable(
+            "Le réseau configuré pour la sandbox est invalide.",
+            code="sandbox_misconfigured",
+        )
+    return candidate
+
+
+def docker_run_command(
+    *,
+    image: str,
+    command: tuple[str, ...],
+    run_id: str,
+    network: str = "none",
+    prefix: str = CONTAINER_PREFIX,
+    label: str = RUN_LABEL,
+    env_passthrough: tuple[str, ...] = (),
+    env_values: tuple[tuple[str, str], ...] = (),
+    memory_mb: int | None = None,
+    tmp_bytes: int | None = None,
+) -> list[str]:
+    if not IMAGE_NAME_RE.fullmatch(image):
+        raise SandboxUnavailable(
+            "L'image de sandbox configurée est invalide.",
+            code="sandbox_misconfigured",
+        )
     docker = _docker_binary() or "docker"
-    memory_mb = _clamped_int(
-        settings.SANDBOX_MEMORY_MB,
-        minimum=64,
-        maximum=8192,
-        fallback=512,
+    memory_mb = (
+        _clamped_int(settings.SANDBOX_MEMORY_MB, minimum=64, maximum=8192, fallback=512)
+        if memory_mb is None
+        else max(64, min(4096, int(memory_mb)))
+    )
+    tmp_bytes = (
+        TMP_TMPFS_BYTES
+        if tmp_bytes is None
+        else max(TMP_TMPFS_BYTES, min(2048 * 1024 * 1024, int(tmp_bytes)))
     )
     pids_limit = _clamped_int(
         settings.SANDBOX_PIDS_LIMIT,
@@ -129,7 +174,22 @@ def docker_command(spec: FrameworkSpec, *, run_id: str) -> list[str]:
         maximum=4096,
         fallback=256,
     )
-    name = _container_name(run_id)
+    name = _container_name(run_id, prefix)
+    env_args: list[str] = []
+    for name_to_forward in env_passthrough:
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name_to_forward):
+            raise SandboxUnavailable(
+                "Variable d'environnement de sandbox invalide.",
+                code="sandbox_misconfigured",
+            )
+        env_args.extend(["--env", name_to_forward])
+    for env_name, env_value in env_values:
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", env_name):
+            raise SandboxUnavailable(
+                "Variable d'environnement de sandbox invalide.",
+                code="sandbox_misconfigured",
+            )
+        env_args.extend(["--env", f"{env_name}={env_value}"])
     return [
         docker,
         "run",
@@ -138,9 +198,9 @@ def docker_command(spec: FrameworkSpec, *, run_id: str) -> list[str]:
         "--name",
         name,
         "--label",
-        f"{RUN_LABEL}={run_id}",
+        f"{label}={run_id}",
         "--network",
-        "none",
+        validated_network(network),
         "--read-only",
         "--user",
         "1000:1000",
@@ -163,14 +223,23 @@ def docker_command(spec: FrameworkSpec, *, run_id: str) -> list[str]:
         "--tmpfs",
         f"/workspace:rw,nosuid,size={WORKSPACE_TMPFS_BYTES},{TMPFS_UID_GID}",
         "--tmpfs",
-        f"/tmp:rw,noexec,nosuid,size={TMP_TMPFS_BYTES},{TMPFS_UID_GID}",
+        f"/tmp:rw,noexec,nosuid,size={tmp_bytes},{TMPFS_UID_GID}",
         "--env",
         f"CODEPULSE_OUTPUT_BYTES={_output_bytes()}",
+        *env_args,
         "--workdir",
         "/workspace",
-        spec.image,
-        *spec.command,
+        image,
+        *command,
     ]
+
+
+def docker_command(spec: FrameworkSpec, *, run_id: str) -> list[str]:
+    return docker_run_command(
+        image=spec.image,
+        command=spec.command,
+        run_id=run_id,
+    )
 
 
 def _terminate(proc: subprocess.Popen) -> None:
@@ -210,34 +279,63 @@ def _docker_error(stderr: str) -> bool:
     )
 
 
-def run_in_sandbox(
-    framework: str,
-    archive: SourceArchive,
+def run_sandbox_command(
     *,
+    image: str,
+    command: tuple[str, ...],
+    archive: SourceArchive,
     run_id: str,
+    network: str = "none",
+    prefix: str = ANALYSIS_CONTAINER_PREFIX,
+    label: str = ANALYSIS_RUN_LABEL,
+    env_passthrough: tuple[str, ...] = (),
+    env: dict[str, str] | None = None,
     timeout_seconds: int | None = None,
+    check_status: bool = True,
+    memory_mb: int | None = None,
+    tmp_bytes: int | None = None,
 ) -> SandboxResult:
-    spec = spec_for(framework)
-    require_sandbox(framework)
+    """Lance une commande applicative dans la sandbox, avec les mêmes limites que les tests."""
+    if check_status:
+        status = sandbox_image_status(image, "analysis")
+        if not status.available:
+            raise SandboxUnavailable(
+                "La sandbox d'analyse n'est pas disponible.",
+                code=status.reason,
+            )
 
     timeout = _timeout_seconds(timeout_seconds)
-    name = _container_name(run_id)
-    command = docker_command(spec, run_id=run_id)
+    name = _container_name(run_id, prefix)
+    docker_args = docker_run_command(
+        image=image,
+        command=command,
+        run_id=run_id,
+        network=network,
+        prefix=prefix,
+        label=label,
+        env_passthrough=env_passthrough,
+        memory_mb=memory_mb,
+        tmp_bytes=tmp_bytes,
+    )
+    process_env = None
+    if env:
+        process_env = {**os.environ, **env}
     started = time.monotonic()
     timed_out = False
     stdout = b""
     stderr = b""
     try:
         proc = subprocess.Popen(
-            command,
+            docker_args,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             start_new_session=True,
+            env=process_env,
         )
     except OSError as exc:
         raise SandboxUnavailable(
-            "Impossible de démarrer le conteneur de test.",
+            "Impossible de démarrer le conteneur d'analyse.",
             code="sandbox_unavailable",
         ) from exc
 
@@ -262,4 +360,25 @@ def run_in_sandbox(
         cleaned=cleaned,
         container_name=name,
         docker_error=_docker_error(stderr_text),
+    )
+
+
+def run_in_sandbox(
+    framework: str,
+    archive: SourceArchive,
+    *,
+    run_id: str,
+    timeout_seconds: int | None = None,
+) -> SandboxResult:
+    spec = spec_for(framework)
+    require_sandbox(framework)
+    return run_sandbox_command(
+        image=spec.image,
+        command=spec.command,
+        archive=archive,
+        run_id=run_id,
+        prefix=CONTAINER_PREFIX,
+        label=RUN_LABEL,
+        timeout_seconds=timeout_seconds,
+        check_status=False,
     )

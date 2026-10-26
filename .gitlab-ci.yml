@@ -56,7 +56,10 @@ variables:
     CELERY_BROKER_URL: "redis://redis:6379/1"
     CELERY_RESULT_BACKEND: "redis://redis:6379/2"
     SANDBOX_ENABLED: "false"
+    SEMGREP_ENABLED: "false"
+    ESLINT_ENABLED: "false"
     SONARQUBE_ENABLED: "false"
+    SONARQUBE_SCANNER_ENABLED: "false"
     ASSISTANT_ENABLED: "false"
 
 backend-lint:
@@ -114,6 +117,8 @@ sandbox-tests:
       alias: docker
   variables:
     SANDBOX_ENABLED: "true"
+    SEMGREP_ENABLED: "true"
+    ESLINT_ENABLED: "true"
     RUN_SANDBOX_TESTS: "1"
     DOCKER_HOST: "tcp://docker:2375"
     DOCKER_TLS_CERTDIR: ""
@@ -143,7 +148,11 @@ sandbox-tests:
     - for i in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 2; done
     - docker info >/dev/null
     - bash ../sandbox/build.sh
-    - pytest -m sandbox testing/tests/test_sandbox_integration.py -q
+    - >-
+      pytest -m sandbox
+      testing/tests/test_sandbox_integration.py
+      analysis/tests/test_sandbox_analyzers_integration.py
+      -q
 
 frontend:
   stage: test
