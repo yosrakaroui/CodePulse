@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Code2, Eye, EyeOff, Hexagon, Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "sonnerr";
 import {
   AuthUnavailableError,
   signInWithProvider,
