@@ -117,6 +117,11 @@ function RootShell({ children }: { children: ReactNode }) {
         <HeadContent />
       </head>
       <body>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try { var theme = localStorage.getItem("codepulse-theme"); if (theme === "light") document.documentElement.classList.remove("dark"); } catch (_) {}`,
+          }}
+        />
         {children}
         <Scripts />
       </body>
@@ -154,7 +159,7 @@ function RootComponent() {
       {publicPage ? (
         <>
           <Outlet />
-          <Toaster theme="dark" />
+          <Toaster theme="system" />
         </>
       ) : (
         <TooltipProvider>
@@ -167,7 +172,7 @@ function RootComponent() {
               </main>
             </div>
           </div>
-          <Toaster theme="dark" />
+          <Toaster theme="system" />
         </TooltipProvider>
       )}
     </QueryClientProvider>

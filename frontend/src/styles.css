@@ -99,6 +99,38 @@
   --shadow-glow: 0 0 18px -4px color-mix(in oklab, var(--primary) 70%, transparent);
 }
 
+/* Light palette used when the root html element does not have the .dark class. */
+html:not(.dark) {
+  color-scheme: light;
+  --background: oklch(0.985 0.004 260);
+  --sidebar: oklch(0.96 0.01 260);
+  --panel: oklch(1 0 0);
+  --card: oklch(1 0 0);
+  --editor: oklch(0.975 0.006 260);
+  --foreground: oklch(0.22 0.03 258);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.52 0.21 267);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.94 0.015 256);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.94 0.012 256);
+  --muted-foreground: oklch(0.48 0.035 255);
+  --accent: oklch(0.93 0.025 260);
+  --accent-foreground: var(--foreground);
+  --border: oklch(0.87 0.025 255);
+  --input: oklch(0.88 0.02 255);
+  --ring: var(--primary);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
 @layer base {
   * {
     border-color: var(--color-border);

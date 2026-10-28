@@ -9,6 +9,7 @@ import {
   Loader2,
   LogOut,
   Search,
+  Moon,
   Sun,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -44,6 +45,7 @@ const destinations = [
 
 export function AppHeader() {
   const [open, setOpen] = useState(false);
+  const [isDark, setIsDark] = useState(true);
   const navigate = useNavigate();
   const openFile = useWorkspace((state) => state.openFile);
   const user = useSessionStore((state) => state.user);
@@ -51,6 +53,20 @@ export function AppHeader() {
   const { project } = useActiveProject();
   const files = useProjectFiles(project?.id);
   const findings = useFindings(project?.id, { page_size: 100 });
+
+  useEffect(() => {
+    const savedTheme = window.localStorage.getItem("codepulse-theme");
+    const dark = savedTheme ? savedTheme === "dark" : true;
+    setIsDark(dark);
+    document.documentElement.classList.toggle("dark", dark);
+  }, []);
+
+  const toggleTheme = () => {
+    const nextIsDark = !isDark;
+    setIsDark(nextIsDark);
+    document.documentElement.classList.toggle("dark", nextIsDark);
+    window.localStorage.setItem("codepulse-theme", nextIsDark ? "dark" : "light");
+  };
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -111,12 +127,13 @@ export function AppHeader() {
           <Bell className="size-[18px]" />
         </button>
         <button
-          aria-label="Theme"
-          title="Thème clair non disponible : l'interface est optimisée en sombre"
-          disabled
-          className="cursor-not-allowed opacity-50"
+          aria-label={isDark ? "Passer au thème clair" : "Passer au thème sombre"}
+          title={isDark ? "Passer au thème clair" : "Passer au thème sombre"}
+          aria-pressed={isDark}
+          onClick={toggleTheme}
+          className="rounded-md p-1 transition-colors hover:bg-accent"
         >
-          <Sun className="size-[18px]" />
+          {isDark ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
         </button>
         <DropdownMenu>
           <DropdownMenuTrigger className="flex items-center gap-2.5">
