@@ -766,34 +766,6 @@ styles et interactions. Seule la couche d'accès aux données a changé
 | Sessions multi-onglets | Refresh token en `sessionStorage`, portée à l'onglet ; mention UI mise à jour |
 | Build Cloudflare incompatible avec un serveur Node Compose | Service `frontend` en mode dev Vite pour le développement local |
 
-## Screenshots
-
-These screenshots use a fake demo account and sample project.
-
-### Sign in
-![CodePulse sign-in screen](docs/screenshots/01-sign-in.png)
-
-### Create an account
-![CodePulse sign-up screen](docs/screenshots/02-sign-up.png)
-
-### Dashboard
-![CodePulse dashboard](docs/screenshots/03-dashboard.png)
-
-### Import a project
-![Project import](docs/screenshots/04-project-import.png)
-
-### Run an analysis
-![Run analysis](docs/screenshots/05-run-analysis.png)
-
-### Security findings
-![Security findings](docs/screenshots/06-security-findings.png)
-
-### Code smells
-![Code smells](docs/screenshots/07-code-smells.png)
-
-### Reports
-![Analysis reports](docs/screenshots/08-reports.png)
-
 ## Structure
 
 ```text
