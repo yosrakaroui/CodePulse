@@ -1,0 +1,50 @@
+# syntax=docker/dockerfile:1.7
+
+# Étape de construction : installe les dépendances dans un environnement isolé.
+FROM python:3.12.16-slim-bookworm AS builder
+
+ENV VIRTUAL_ENV=/opt/venv
+ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
+
+WORKDIR /build
+
+RUN python -m venv "${VIRTUAL_ENV}"
+
+# Copier d'abord ce fichier permet à Docker de réutiliser cette couche
+# si les dépendances n'ont pas changé.
+COPY requirements.txt .
+
+RUN pip install --no-cache-dir -r requirements.txt
+
+
+# Cette étape fournit la commande Docker au backend pour les fonctions sandbox.
+FROM docker:28.5.1-cli AS docker-cli
+
+
+# Image finale : elle ne récupère que l'environnement Python et l'application.
+FROM python:3.12.16-slim-bookworm AS runtime
+
+ENV VIRTUAL_ENV=/opt/venv
+ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+# Le processus de l'application ne tourne pas avec les droits administrateur.
+RUN addgroup --system --gid 10001 codepulse \
+    && adduser --system --uid 10001 --ingroup codepulse --home /app codepulse
+
+COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=builder /opt/venv /opt/venv
+COPY --chown=codepulse:codepulse . .
+
+USER 10001:10001
+
+EXPOSE 8000
+
+# Vérifie que Django répond sur son endpoint de vie.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/live/', timeout=3)" || exit 1
+
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--access-logfile", "-"]
