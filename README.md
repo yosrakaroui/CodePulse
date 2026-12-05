@@ -15,6 +15,21 @@ Code reviews are easier when potential risks and maintainability issues are visi
 
 Findings are **signals for human review**, not confirmed vulnerabilities. CodePulse does not claim that an automated scan replaces an engineer's judgment.
 
+## Account access
+
+CodePulse provides email-based account registration and sign-in. The social sign-in buttons are marked “Soon” in this demo and are not active.
+
+### 1. Create an account
+
+New users can register with their name, email address, and password.
+
+<img src="docs/screenshots/account-01-sign-up.png" alt="CodePulse account registration screen" width="800">
+
+### 2. Sign in
+
+Returning users can sign in with their account credentials. The email and password fields in this documentation copy have been redacted.
+
+<img src="docs/screenshots/account-02-log-in.png" alt="CodePulse sign-in screen with personal fields redacted" width="800">
 ## Product walkthrough
 
 The screenshots follow the main workflow, from reviewing a project to sharing analysis results. Personal account details have been removed from the copies used here.
