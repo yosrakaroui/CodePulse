@@ -34,6 +34,8 @@ export function ErrorBlock({
   const requestId = error instanceof ApiError ? error.requestId : null;
   return (
     <div
+      role="alert"
+      aria-live="polite"
       className={cn("flex flex-col items-center gap-3 p-6 text-center text-[12.5px]", className)}
     >
       <AlertTriangle className="size-6 text-critical" />
@@ -48,6 +50,7 @@ export function ErrorBlock({
       </div>
       {onRetry && (
         <button
+          type="button"
           onClick={onRetry}
           className="flex items-center gap-1.5 rounded-md border bg-card px-3 py-1.5 text-[12px] hover:border-primary"
         >
