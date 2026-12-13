@@ -1,86 +1,83 @@
 # Préparation à la production (hors CD)
 
-Ce document décrit les contrôles de préparation présents dans le dépôt. Il ne
-décrit ni déploiement automatique ni configuration AWS.
+Cette fiche décrit uniquement la configuration, les ports, les contrôles de
+santé, les images et les services du profil Compose `docker-compose.prod.yml`.
+Elle ne configure ni ne décrit de déploiement.
 
-## Configuration serveur
+## Variables d'environnement requises
 
-1. Copier `.env.example` vers `.env` et remplacer chaque valeur `CHANGE_ME`.
-2. Générer une clé Django aléatoire d'au moins 50 caractères. Définir une liste
-   explicite d'hôtes dans `DJANGO_ALLOWED_HOSTS` et les origines HTTPS dans
-   `DJANGO_CSRF_TRUSTED_ORIGINS`.
-3. Garder `DJANGO_DEBUG=false`, `ENABLE_API_DOCS=false` et
-   `SANDBOX_ENABLED=false` dans un environnement public.
-4. Définir `VITE_API_URL` comme URL publique HTTPS de l'API avant de construire
-   le frontend.
-5. Ne pas commiter `.env`. Les clés assistant, GitHub, GitLab et SonarQube restent
-   côté serveur.
+À fournir dans `.env` ou dans l'environnement Compose, sans commiter de valeurs
+secrètes :
 
-## Images et services
+| Variable | Utilisation |
+| --- | --- |
+| `DJANGO_SECRET_KEY` | Clé Django aléatoire, au moins 50 caractères |
+| `DJANGO_ALLOWED_HOSTS` | Liste explicite des noms d'hôtes servis par Django |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | Origines HTTPS autorisées pour les requêtes CSRF |
+| `CORS_ALLOWED_ORIGINS` | Origines du frontend autorisées par l'API |
+| `POSTGRES_PASSWORD` | Mot de passe PostgreSQL |
+| `VITE_API_URL` | URL publique de l'API, intégrée au frontend au build |
 
-- Les Dockerfiles backend et frontend utilisent des étapes de construction
-  séparées et un utilisateur non administrateur à l'exécution.
-- Le backend sert les fichiers statiques Django via WhiteNoise après
-  `collectstatic`.
-- PostgreSQL, Redis, backend, worker et frontend ont des contrôles de santé dans
-  Compose.
-- Le profil `docker-compose.prod.yml` désactive la sandbox et enlève le montage
-  du socket Docker du worker. Le montage du socket existe uniquement dans
-  Compose local pour l'exécution sandbox.
-- La CI construit les images et les scanne avec Trivy, sans les publier.
+`POSTGRES_DB`, `POSTGRES_USER`, `DB_HOST`, `DB_PORT`, `REDIS_URL`,
+`CELERY_BROKER_URL` et `CELERY_RESULT_BACKEND` sont définies par les valeurs
+Compose locales du profil. `DJANGO_SETTINGS_MODULE` vaut
+`config.settings.prod`, `DJANGO_DEBUG` vaut `false`, la documentation API est
+désactivée et la sandbox est désactivée dans ce profil.
 
-Pour vérifier la configuration Compose sur un poste local où `.env` est rempli
-et relire l'état des conteneurs :
+Variables de sécurité avec leurs valeurs par défaut dans l'overlay :
+`DJANGO_SECURE_SSL_REDIRECT=true`, `DJANGO_HSTS_SECONDS=31536000` et
+`TRUST_X_FORWARDED_PROTO=false`. La configuration de `VITE_API_URL` doit
+correspondre à l'URL de l'API joignable par le navigateur.
 
-```powershell
-docker compose -f docker-compose.yml -f docker-compose.prod.yml config -q
-docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
-```
+Variables facultatives d'intégration :
 
-Le profil Compose de production fourni est destiné à une vérification locale
-« production-like ». Il conserve des ports localhost et désactive la redirection
-HTTPS. Un reverse proxy TLS, les certificats, le stockage persistant, la
-surveillance et la gestion des sauvegardes restent à choisir pour une vraie
-plateforme d'hébergement.
+- `GITHUB_ACTIONS_ENABLED` (activé par défaut) et `GITHUB_TOKEN` pour lire les
+  dépôts privés; le jeton n'est pas requis pour les dépôts publics.
+- `ASSISTANT_ENABLED`, `ASSISTANT_BASE_URL`, `ASSISTANT_MODEL` et
+  `ASSISTANT_API_KEY` pour un fournisseur compatible OpenAI. Sans configuration
+  complète, l'assistant signale qu'il attend une configuration.
 
-## Sandbox de test
+La liste complète et commentée des réglages se trouve dans [.env.example](../.env.example).
 
-Construire les images locales depuis PowerShell :
+## Ports
 
-```powershell
-./scripts/build-sandbox-images.ps1
-```
+| Service | Port du conteneur | Port publié par Compose |
+| --- | ---: | --- |
+| Frontend | 8080 | `127.0.0.1:5174` |
+| Backend API | 8000 | `127.0.0.1:8001` |
+| PostgreSQL | 5432 | Aucun port hôte |
+| Redis | 6379 | Aucun port hôte |
+| Worker Celery | — | Aucun port hôte |
 
-Ou depuis un shell Bash :
+Les ports publiés sont liés à la boucle locale dans la configuration Compose
+présente.
 
-```bash
-./scripts/build-sandbox-images.sh
-```
+## Healthchecks
 
-Ces images fournissent pytest/pytest-cov et Jest/Vitest/ESLint. Les tests de
-projet tournent sans réseau, avec racine en lecture seule, utilisateur dédié,
-capacités Linux retirées, limites CPU/mémoire/processus et suppression du
-conteneur après le test. Le code importé n'est jamais exécuté pendant l'analyse
-statique. Le worker de développement a accès au socket Docker de la machine,
-mais les conteneurs de projet ne le reçoivent jamais. Cette configuration locale
-ne doit pas être copiée telle quelle sur un serveur partagé.
+| Service | Vérification |
+| --- | --- |
+| PostgreSQL | `pg_isready` avec la base et l'utilisateur configurés |
+| Redis | `redis-cli ping` |
+| Backend | `GET /api/health/live/` |
+| Worker | `celery inspect ping` |
+| Frontend | Requête HTTP locale sur `/login` |
 
-## Intégrations de produit
+L'endpoint backend `/api/health/ready/` rapporte aussi PostgreSQL, Redis et
+l'état de la sandbox lorsqu'elle est activée.
 
-- `GITHUB_ACTIONS_ENABLED=true` active la consultation en lecture seule des
-  workflows et déploiements GitHub pour les projets importés depuis GitHub.
-- Les dépôts publics peuvent fonctionner sans `GITHUB_TOKEN`. Un dépôt privé
-  demande un jeton fine-grained côté serveur avec Actions: read-only et
-  Deployments: read.
-- L'assistant reste inactif tant que `ASSISTANT_ENABLED`, `ASSISTANT_BASE_URL` et
-  `ASSISTANT_MODEL` ne sont pas définis. La clé est facultative pour un serveur
-  local compatible qui n'en exige pas, mais nécessaire pour la plupart des
-  fournisseurs hébergés.
-- L'intégration GitLab existante reste disponible séparément pour sa lecture
-  seule, avec sa propre configuration.
+## Images produites
 
-## Hors périmètre restant
+| Image | Étape de construction |
+| --- | --- |
+| Backend Django/Gunicorn | `backend/Dockerfile`, cible `runtime` |
+| Worker Celery | `backend/Dockerfile`, cible `runtime` |
+| Frontend | `frontend/Dockerfile`, cible `runtime` |
+| PostgreSQL | `postgres:16.16-alpine3.24` |
+| Redis | `redis:7.4.12-alpine3.22` |
 
-La CD, la publication d'images, un environnement public, les certificats TLS,
-les sauvegardes et la restauration restent à concevoir. Aucun workflow de
-déploiement ni réglage AWS n'est inclus dans cette préparation.
+Les images sandbox pytest et Node sont réservées au profil local et ne sont pas
+utilisées par le profil Compose de production.
+
+## Services nécessaires
+
+PostgreSQL, Redis, backend Django, worker Celery et frontend.
