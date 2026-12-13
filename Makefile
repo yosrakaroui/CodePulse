@@ -35,5 +35,4 @@ build:
 	docker compose build
 
 sandbox-images:
-	docker build -t codepulseai/test-python:local -f sandbox/Dockerfile.python sandbox/python
-	docker build -t codepulseai/test-node:local -f sandbox/Dockerfile.node sandbox/node
+	scripts/build-sandbox-images.sh
