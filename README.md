@@ -126,16 +126,9 @@ La page Reports rassemble les analyses terminées, leur historique et les export
 
 ## Accès au compte
 
-La création de compte et la connexion par e-mail sont présentées ici. Les captures d’authentification masquent les champs personnels ; les options de connexion sociale affichées comme « Soon » dans ces captures ne sont pas présentées comme validées.
+La page de connexion propose les options Google, GitHub et e-mail. La capture ci-dessous montre l’écran en thème clair ; l’adresse préremplie a été masquée dans la copie du README.
 
-### Créer un compte
-
-<img src="docs/screenshots/account-01-sign-up.png" alt="Création de compte CodePulse" width="800">
-
-### Se connecter
-
-<img src="docs/screenshots/account-02-log-in.png" alt="Connexion à CodePulse avec les données personnelles masquées" width="800">
-
+<img src="docs/screenshots/account-01-sign-in-light.png" alt="Page de connexion CodePulse en thème clair, adresse masquée" width="800">
 ## Technologies principales
 
 Django REST Framework · React · TypeScript · PostgreSQL · Redis · Celery · Docker · GitHub Actions
