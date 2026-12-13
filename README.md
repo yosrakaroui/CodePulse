@@ -122,7 +122,7 @@ La page Reports rassemble les analyses terminées, leur historique et les export
 - Les limites de taille et de volume peuvent tronquer une analyse.
 - La réussite d’une exécution de test dépend aussi du framework, des dépendances et de la configuration du dépôt analysé.
 - L’assistant dépend du fournisseur et de ses quotas ; il n’est pas nécessaire au fonctionnement des analyses statiques.
-- L’historique GitHub Actions est consulté en lecture seule. Les captures ne démontrent pas qu’un déploiement de production a été déclenché ou validé.
+- L’historique GitHub Actions est consulté en lecture seule.
 
 ## Accès au compte
 
