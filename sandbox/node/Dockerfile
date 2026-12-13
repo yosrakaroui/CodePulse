@@ -8,8 +8,10 @@ RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
-RUN npm install --global npm@12.2.3 jest@29.7.0 vitest@4.1.12 eslint@10.13.0 \
+RUN npm install --global jest@29.7.0 vitest@4.1.12 eslint@10.13.0 \
     && npm cache clean --force \
+    && npm_root="$(npm root -g)" \
+    && rm -rf "$npm_root/npm" /usr/local/bin/npm /usr/local/bin/npx \
     && mv /usr/local/bin/jest /usr/local/bin/jest-real
 
 RUN mkdir -p /workspace /opt/codepulse/eslint \
