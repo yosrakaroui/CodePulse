@@ -25,8 +25,10 @@ Branche : `feat/full-activation`
 | Tests backend locaux avec paramètres CI | 602 réussis, 15 ignorés |
 | Tests frontend | 36 réussis |
 | Lint frontend et build | Réussis |
-| Intégrations sandbox réelles | 13 réussies, 1 ignorée (image Sonar facultative absente) |
-| CI GitHub Actions, run [49111759514](https://github.com/yosrakaroui/CodePulse/actions/runs/49111759514), commit `4671e6d` | 9 jobs réussis |
+| Intégrations sandbox réelles en CI | 13 réussies, 1 ignorée (image Sonar facultative absente) |
+| Smoke test local des runners pytest, Jest et Vitest via Celery | 3/3 exécutés, chacun avec 1 test réussi; compte et projets jetables supprimés |
+| GitHub Actions en lecture seule sur le dépôt public CodePulse | 16 exécutions lues; API Deployments vide (aucun historique à afficher) |
+| CI GitHub Actions, run [49112427806](https://github.com/yosrakaroui/CodePulse/actions/runs/49112427806), commit `4c599f3` | 9 jobs réussis |
 | Configuration Compose locale et production-like | `config -q` réussi |
 | Redémarrage depuis zéro | `docker compose down -v` puis `up -d --build`; nouvelles bases PostgreSQL/Redis saines |
 | Conteneurs locaux | Backend, worker, frontend, PostgreSQL et Redis sains |
@@ -106,6 +108,10 @@ données; l'instance actuelle utilise les nouveaux volumes vides.
 - Fournir et configurer les paramètres/secret d'un fournisseur LLM pour obtenir
   des réponses réelles de l'assistant IA.
 - Fournir un jeton GitHub en lecture seule si des dépôts privés sont utilisés.
+- Aucune cible ni historique de déploiement GitHub n'existe actuellement sur le
+  dépôt CodePulse; la page Deployments affiche un état vide honnête et permet de
+  filtrer les environnements lorsqu'ils sont présents. Elle ne crée ni cible ni
+  déploiement.
 - Vérifier visuellement chaque page et la console du navigateur.
 - Toute CD, publication d'image et configuration d'hébergement; aucun workflow
   de déploiement, Infrastructure as Code, réglage AWS ou commande AWS/Terraform
