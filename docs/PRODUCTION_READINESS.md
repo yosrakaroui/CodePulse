@@ -14,6 +14,7 @@ secrètes :
 | `DJANGO_SECRET_KEY` | Clé Django aléatoire, au moins 50 caractères |
 | `DJANGO_ALLOWED_HOSTS` | Liste explicite des noms d'hôtes servis par Django |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | Origines HTTPS autorisées pour les requêtes CSRF |
+| `DJANGO_SECURE_SSL_REDIRECT` | Choix explicite de redirection HTTP vers HTTPS |
 | `CORS_ALLOWED_ORIGINS` | Origines du frontend autorisées par l'API |
 | `POSTGRES_PASSWORD` | Mot de passe PostgreSQL |
 | `VITE_API_URL` | URL publique de l'API, intégrée au frontend au build |
@@ -24,10 +25,12 @@ Compose locales du profil. `DJANGO_SETTINGS_MODULE` vaut
 `config.settings.prod`, `DJANGO_DEBUG` vaut `false`, la documentation API est
 désactivée et la sandbox est désactivée dans ce profil.
 
-Variables de sécurité avec leurs valeurs par défaut dans l'overlay :
-`DJANGO_SECURE_SSL_REDIRECT=true`, `DJANGO_HSTS_SECONDS=31536000` et
-`TRUST_X_FORWARDED_PROTO=false`. La configuration de `VITE_API_URL` doit
-correspondre à l'URL de l'API joignable par le navigateur.
+Le profil local utilise `DJANGO_SECURE_SSL_REDIRECT=false`, car ses ports sont
+HTTP. Pour un environnement HTTPS, définir explicitement cette variable à
+`true`. `DJANGO_HSTS_SECONDS` vaut par défaut `31536000`. `TRUST_X_FORWARDED_PROTO`
+reste `false` par défaut; le passer à `true` uniquement derrière un proxy TLS qui
+remplace lui-même l'en-tête `X-Forwarded-Proto`. La configuration de
+`VITE_API_URL` doit correspondre à l'URL de l'API joignable par le navigateur.
 
 Variables facultatives d'intégration :
 

@@ -26,12 +26,23 @@ Branche : `feat/full-activation`
 | Tests frontend | 36 réussis |
 | Lint frontend et build | Réussis |
 | Intégrations sandbox réelles | 13 réussies, 1 ignorée (image Sonar facultative absente) |
-| CI GitHub Actions, run [49110579987](https://github.com/yosrakaroui/CodePulse/actions/runs/49110579987), commit `7180c6d` | 9 jobs réussis |
+| CI GitHub Actions, run [49111759514](https://github.com/yosrakaroui/CodePulse/actions/runs/49111759514), commit `4671e6d` | 9 jobs réussis |
 | Configuration Compose locale et production-like | `config -q` réussi |
 | Redémarrage depuis zéro | `docker compose down -v` puis `up -d --build`; nouvelles bases PostgreSQL/Redis saines |
 | Conteneurs locaux | Backend, worker, frontend, PostgreSQL et Redis sains |
 | API `/api/health/ready/` | PostgreSQL, Redis et sandbox : `ok` |
 | Frontend `http://localhost:5174` | HTTP 200 |
+
+Le profil production-like a aussi été démarré localement sans supprimer les
+volumes. Les cinq services étaient sains, le frontend `/login` et l'API
+`/api/health/live/` répondaient HTTP 200, avec `DEBUG=false`, documentation API
+désactivée et sandbox désactivée comme prévu dans ce profil. Le healthcheck du
+backend accepte aussi la réponse HTTP 301 de la redirection HTTPS; il ne suit
+pas cette redirection vers un port TLS absent du conteneur.
+
+Le profil de développement a ensuite été réactivé. La réponse actuelle de
+`/api/health/ready/` confirme PostgreSQL, Redis et la sandbox à `ok`; les cinq
+services Compose sont sains.
 
 La validation visuelle de chaque page et l'absence d'erreurs de console n'ont
 pas été confirmées. Le contrôle du navigateur a échoué avec une erreur d'accès
