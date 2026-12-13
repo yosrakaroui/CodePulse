@@ -82,9 +82,16 @@ Download reports in JSON, HTML, or PDF, and revisit the analysis history.
 - Static analysis for security and code-quality patterns.
 - Findings with severity, file and line references, code context, and review guidance.
 - Analysis history and JSON, HTML, and PDF reports.
-- Optional sandboxed analyzers and test execution when the Docker sandbox is configured.
+- Python, Jest, and Vitest test runs in isolated Docker containers when the sandbox images are built.
+- Read-only GitHub Actions workflow history and GitHub deployment history for GitHub-imported projects.
+- An optional OpenAI-compatible assistant configured on the server.
 
-The AI assistant, CI/CD, and deployment screens are optional integrations. They are shown as disabled in this demo because they have not been connected.
+GitHub Actions and deployments are read-only in CodePulse: the app displays GitHub's existing
+history and does not trigger workflows or deployments. Public repositories can be queried without a
+token; private repositories require a server-side fine-grained token with read-only Actions and
+Deployments permissions. The assistant needs an OpenAI-compatible API endpoint and model. These
+credentials are optional and are never stored in the browser. The existing GitLab integration API
+code is retained, while the CI/CD and Deployments pages use GitHub data.
 
 ## Technology
 
