@@ -33,7 +33,9 @@ WORKDIR /app
 
 # Le processus de l'application ne tourne pas avec les droits administrateur.
 RUN addgroup --system --gid 10001 codepulse \
-    && adduser --system --uid 10001 --ingroup codepulse --home /app codepulse
+    && adduser --system --uid 10001 --ingroup codepulse --home /app codepulse \
+    && mkdir -p /app/staticfiles \
+    && chown codepulse:codepulse /app/staticfiles
 
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=builder /opt/venv /opt/venv

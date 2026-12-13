@@ -6,11 +6,15 @@ from .base import *  # noqa: F403
 from .base import CSRF_TRUSTED_ORIGINS, SECRET_KEY, env_bool, env_int, env_list
 
 DEBUG = False
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
 
-if (
-    SECRET_KEY == "insecure-development-key-do-not-use-in-prod" or len(SECRET_KEY) < 50
-):  # noqa: F405
+if SECRET_KEY == "insecure-development-key-do-not-use-in-prod" or len(SECRET_KEY) < 50:  # noqa: F405
     raise ImproperlyConfigured(
         "DJANGO_SECRET_KEY doit être défini en production avec au moins 50 caractères."
     )
@@ -39,8 +43,6 @@ CSRF_COOKIE_SECURE = True
 SESSION_COOKIE_SAMESITE = "Strict"
 CSRF_COOKIE_SAMESITE = "Strict"
 SECURE_PROXY_SSL_HEADER = (
-    ("HTTP_X_FORWARDED_PROTO", "https")
-    if env_bool("TRUST_X_FORWARDED_PROTO", False)
-    else None  # noqa: F405
+    ("HTTP_X_FORWARDED_PROTO", "https") if env_bool("TRUST_X_FORWARDED_PROTO", False) else None  # noqa: F405
 )
 SECURE_REFERRER_POLICY = "same-origin"
