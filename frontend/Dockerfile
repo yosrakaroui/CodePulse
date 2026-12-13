@@ -35,6 +35,9 @@ ENV PORT=8080
 
 WORKDIR /app
 
+RUN apk upgrade --no-cache
+RUN npm install --global npm@11
+
 COPY --from=builder --chown=node:node /app/.output ./.output
 
 # L'utilisateur node est fourni par l'image officielle Node.

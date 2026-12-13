@@ -4,7 +4,11 @@ ENV NODE_ENV=test \
     NPM_CONFIG_UPDATE_NOTIFIER=false \
     NPM_CONFIG_FUND=false
 
-RUN npm install --global jest@29.7.0 vitest@3.2.4 eslint@10.13.0 \
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN npm install --global npm@11 jest@29.7.0 vitest@4.1.12 eslint@10.13.0 \
     && npm cache clean --force \
     && mv /usr/local/bin/jest /usr/local/bin/jest-real
 

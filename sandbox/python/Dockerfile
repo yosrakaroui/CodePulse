@@ -5,10 +5,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN pip install --no-cache-dir \
     pytest==9.1.1 \
     pytest-cov==7.1.0 \
     semgrep==1.182.1
+RUN pip install --no-cache-dir --upgrade mcp==1.30.0
 
 RUN useradd --create-home --uid 1000 --user-group sandbox
 

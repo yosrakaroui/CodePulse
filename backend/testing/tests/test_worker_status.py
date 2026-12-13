@@ -22,6 +22,40 @@ def test_disabled_sandbox_does_not_query_worker(monkeypatch, settings):
     assert result.reason == "sandbox_disabled"
 
 
+def test_eager_test_mode_checks_sandbox_locally(monkeypatch, settings):
+    settings.SANDBOX_ENABLED = True
+    settings.TESTING = True
+    expected = SandboxStatus("pytest", True, "sandbox_ready", "codepulseai/test-python:local")
+    monkeypatch.setattr(worker_status, "sandbox_status", lambda _framework: expected)
+    monkeypatch.setattr(
+        worker_status,
+        "current_app",
+        SimpleNamespace(conf=SimpleNamespace(task_always_eager=True)),
+    )
+
+    assert worker_status.worker_sandbox_status("pytest") == expected
+
+
+def test_eager_test_mode_checks_analyzer_image_locally(monkeypatch, settings):
+    settings.SANDBOX_ENABLED = True
+    settings.TESTING = True
+    expected = SandboxStatus("semgrep", True, "sandbox_ready", "codepulseai/test-python:local")
+    monkeypatch.setattr(
+        "testing.services.sandbox.sandbox_image_status",
+        lambda _image, _name: expected,
+    )
+    monkeypatch.setattr(
+        worker_status,
+        "current_app",
+        SimpleNamespace(conf=SimpleNamespace(task_always_eager=True)),
+    )
+
+    assert (
+        worker_status.worker_sandbox_image_status("semgrep", "codepulseai/test-python:local")
+        == expected
+    )
+
+
 def test_enabled_sandbox_status_is_checked_by_worker(monkeypatch, settings):
     settings.SANDBOX_ENABLED = True
     monkeypatch.setattr(worker_status.cache, "get", lambda _key: None)

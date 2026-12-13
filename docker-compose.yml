@@ -32,6 +32,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      target: runtime
     env_file:
       - .env
     environment:
@@ -65,6 +66,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      target: worker-runtime
     env_file:
       - .env
     environment:

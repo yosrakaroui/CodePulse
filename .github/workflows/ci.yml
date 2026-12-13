@@ -39,6 +39,15 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      redis:
+        image: redis:7.4.12-alpine3.22
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
 
     env:
       DJANGO_SETTINGS_MODULE: config.settings.test
@@ -237,24 +246,35 @@ jobs:
           - name: backend
             context: ./backend
             dockerfile: ./backend/Dockerfile
+            target: runtime
             image: codepulse-backend:ci
             cache_scope: backend-image
+            build_args: ""
+          - name: worker
+            context: ./backend
+            dockerfile: ./backend/Dockerfile
+            target: worker-runtime
+            image: codepulse-worker:ci
+            cache_scope: worker-image
             build_args: ""
           - name: frontend
             context: ./frontend
             dockerfile: ./frontend/Dockerfile
+            target: runtime
             image: codepulse-frontend:ci
             cache_scope: frontend-image
             build_args: VITE_API_URL=http://localhost:8000/api
           - name: sandbox-python
             context: ./sandbox
             dockerfile: ./sandbox/python/Dockerfile
+            target: ""
             image: codepulseai/test-python:local
             cache_scope: sandbox-python-image
             build_args: ""
           - name: sandbox-node
             context: ./sandbox
             dockerfile: ./sandbox/node/Dockerfile
+            target: ""
             image: codepulseai/test-node:local
             cache_scope: sandbox-node-image
             build_args: ""
@@ -271,6 +291,7 @@ jobs:
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
+          target: ${{ matrix.target }}
           tags: ${{ matrix.image }}
           build-args: ${{ matrix.build_args }}
           load: true

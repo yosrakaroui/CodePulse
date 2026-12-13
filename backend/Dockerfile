@@ -18,7 +18,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 
 # Cette étape fournit la commande Docker au backend pour les fonctions sandbox.
-FROM docker:28.5.1-cli AS docker-cli
+FROM docker:29.10.2-cli-alpine3.25 AS docker-cli
 
 
 # Image finale : elle ne récupère que l'environnement Python et l'application.
@@ -31,13 +31,17 @@ ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
+# Applique les correctifs Debian disponibles au moment de la construction.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 # Le processus de l'application ne tourne pas avec les droits administrateur.
 RUN addgroup --system --gid 10001 codepulse \
     && adduser --system --uid 10001 --ingroup codepulse --home /app codepulse \
     && mkdir -p /app/staticfiles \
     && chown codepulse:codepulse /app/staticfiles
 
-COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=codepulse:codepulse . .
 
@@ -50,3 +54,9 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/live/', timeout=3)" || exit 1
 
 CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--access-logfile", "-"]
+
+# Seul le worker local reçoit le client Docker ; les images backend de production
+# restent sans client ni socket Docker.
+FROM runtime AS worker-runtime
+
+COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker

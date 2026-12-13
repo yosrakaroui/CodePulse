@@ -17,6 +17,10 @@ def worker_sandbox_status(framework: str) -> SandboxStatus:
     """Ask the Celery worker that owns the Docker socket about its sandbox image."""
     if not settings.SANDBOX_ENABLED:
         return sandbox_status(framework)
+    if getattr(settings, "TESTING", False) and getattr(
+        getattr(current_app, "conf", None), "task_always_eager", False
+    ):
+        return sandbox_status(framework)
 
     cache_key = f"testing:sandbox-status:{framework}"
     try:
@@ -63,6 +67,12 @@ def worker_sandbox_status(framework: str) -> SandboxStatus:
 def worker_sandbox_image_status(analyzer: str, image: str) -> SandboxStatus:
     if not settings.SANDBOX_ENABLED:
         return SandboxStatus(analyzer, False, "sandbox_disabled", image)
+    if getattr(settings, "TESTING", False) and getattr(
+        getattr(current_app, "conf", None), "task_always_eager", False
+    ):
+        from testing.services.sandbox import sandbox_image_status
+
+        return sandbox_image_status(image, analyzer)
 
     cache_key = f"testing:sandbox-image-status:{analyzer}:{image}"
     try:
