@@ -64,6 +64,19 @@ def test_json_formatter_masks_github_token():
     assert "***" in payload["message"]
 
 
+def test_json_formatter_masks_oauth_callback_query_values():
+    message = (
+        '"GET /api/auth/google/callback/?state=state-value&code=one-time-code '
+        'HTTP/1.1" 302 0'
+    )
+
+    payload = json.loads(JsonFormatter().format(_record(message)))
+
+    assert "state-value" not in payload["message"]
+    assert "one-time-code" not in payload["message"]
+    assert "state=***&code=***" in payload["message"]
+
+
 def test_json_formatter_truncates_large_messages():
     payload = json.loads(JsonFormatter().format(_record("x" * 20000)))
 
