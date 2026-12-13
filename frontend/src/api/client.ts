@@ -12,6 +12,7 @@ export interface ApiRequestOptions {
   retryAuth?: boolean;
   signal?: AbortSignal;
   headers?: HeadersInit;
+  credentials?: RequestCredentials;
 }
 
 function buildUrl(path: string, query?: Record<string, QueryValue>): string {
@@ -139,6 +140,7 @@ async function send(
       headers,
       ...(payload === undefined ? {} : { body: payload }),
       ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.credentials ? { credentials: options.credentials } : {}),
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;

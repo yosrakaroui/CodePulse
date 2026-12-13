@@ -1,24 +1,23 @@
 import { login, logout, register } from "@/api/auth";
 
-export type SocialProvider = "google" | "github" | "gitlab" | "facebook";
+export type SocialProvider = "google" | "github";
 
 export const socialProviders: {
   id: SocialProvider;
   label: string;
   available: boolean;
 }[] = [
-  { id: "google", label: "Google", available: false },
-  { id: "github", label: "GitHub", available: false },
-  { id: "gitlab", label: "GitLab", available: false },
-  { id: "facebook", label: "Facebook", available: false },
+  { id: "google", label: "Google", available: true },
+  { id: "github", label: "GitHub", available: true },
 ];
 
 export class AuthUnavailableError extends Error {}
 
 export async function signInWithProvider(provider: SocialProvider): Promise<boolean> {
-  throw new AuthUnavailableError(
-    `${provider.charAt(0).toUpperCase()}${provider.slice(1)} n'est pas proposé par l'API CodePulseAI. Utilisez l'e-mail et le mot de passe.`,
+  window.location.assign(
+    `${import.meta.env.VITE_API_URL ?? "http://localhost:8001/api"}/auth/${provider}/login/`,
   );
+  return false;
 }
 
 export async function signInWithEmail(email: string, password: string) {

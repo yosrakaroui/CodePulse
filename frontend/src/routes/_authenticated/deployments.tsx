@@ -1,138 +1,43 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Loader2, RefreshCw, Rocket } from "lucide-react";
+import { ExternalLink, Loader2, RefreshCw, Rocket } from "lucide-react";
+import { useMemo, useState } from "react";
 
-import {
-  useActiveProject,
-  useGitLabDeployments,
-  useGitLabEnvironments,
-  useGitLabStatus,
-} from "@/api/hooks";
-import type { DeploymentSummary, EnvironmentSummary } from "@/api/types";
+import { useActiveProject, useGitHubActionsStatus, useGitHubDeployments } from "@/api/hooks";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/common/AsyncState";
-import {
-  GitLabExternalLink,
-  GitLabProjectPathCard,
-  GitLabReadOnlyNote,
-  GitLabStatusBanner,
-  GitLabStatusBadge,
-  GitLabStatusPill,
-} from "@/components/integrations/GitlabBits";
 import { meta } from "@/components/layout/SectionPage";
 import { formatDate } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/deployments")({
-  head: () => meta("Deployments", "Environnements et déploiements GitLab en lecture seule."),
+  head: () => meta("Deployments", "Historique en lecture seule des déploiements GitHub."),
   component: DeploymentsPage,
 });
 
-function EnvironmentsTable({ environments }: { environments: EnvironmentSummary[] }) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[520px] text-[11.5px]">
-        <thead className="text-muted-foreground">
-          <tr className="border-b text-left">
-            <th className="px-4 py-2 font-normal">Environnement</th>
-            <th className="font-normal">État</th>
-            <th className="font-normal">Dernier déploiement</th>
-            <th className="pr-4 font-normal">GitLab</th>
-          </tr>
-        </thead>
-        <tbody>
-          {environments.map((environment) => (
-            <tr key={environment.id} className="border-b last:border-0">
-              <td className="px-4 py-2 font-medium">{environment.name || "—"}</td>
-              <td>
-                <GitLabStatusPill status={environment.state} />
-              </td>
-              <td>
-                {environment.last_deployment ? (
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    <GitLabStatusPill status={environment.last_deployment.status} />
-                    <span className="text-muted-foreground">
-                      {formatDate(environment.last_deployment.created_at)}
-                    </span>
-                  </span>
-                ) : (
-                  <span className="text-muted-foreground">—</span>
-                )}
-              </td>
-              <td className="pr-4">
-                <GitLabExternalLink href={environment.link}>Ouvrir</GitLabExternalLink>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function DeploymentsTable({ deployments }: { deployments: DeploymentSummary[] }) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[720px] text-[11.5px]">
-        <thead className="text-muted-foreground">
-          <tr className="border-b text-left">
-            <th className="px-4 py-2 font-normal">Environnement</th>
-            <th className="font-normal">Statut</th>
-            <th className="font-normal">Référence</th>
-            <th className="font-normal">Commit</th>
-            <th className="font-normal">Créé</th>
-            <th className="font-normal">Job</th>
-            <th className="pr-4 font-normal">GitLab</th>
-          </tr>
-        </thead>
-        <tbody>
-          {deployments.map((deployment) => (
-            <tr key={deployment.id} className="border-b last:border-0">
-              <td className="px-4 py-2 font-medium">{deployment.environment || "—"}</td>
-              <td>
-                <GitLabStatusPill status={deployment.status} />
-              </td>
-              <td className="max-w-[160px] truncate" title={deployment.ref}>
-                {deployment.ref || "—"}
-              </td>
-              <td className="font-mono text-[10.5px]" title={deployment.commit_sha}>
-                {deployment.commit_sha.slice(0, 8) || "—"}
-              </td>
-              <td>{formatDate(deployment.created_at)}</td>
-              <td>
-                {deployment.job ? (
-                  <GitLabExternalLink href={deployment.job.link}>
-                    {deployment.job.name}
-                  </GitLabExternalLink>
-                ) : (
-                  <span className="text-muted-foreground">—</span>
-                )}
-              </td>
-              <td className="pr-4">
-                <GitLabExternalLink href={deployment.link}>Ouvrir</GitLabExternalLink>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+function safeGithubUrl(value: string): string | null {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname === "github.com" ? url.toString() : null;
+  } catch {
+    return null;
+  }
 }
 
 function DeploymentsPage() {
   const { project } = useActiveProject();
-  const status = useGitLabStatus();
-  const configured = status.data?.configured === true;
-  const hasPath = Boolean(project?.gitlab_project_path?.trim());
-  const canRead = Boolean(project) && configured && hasPath;
-  const environments = useGitLabEnvironments(project?.id, canRead);
-  const deployments = useGitLabDeployments(project?.id, canRead);
-
-  const refresh = () => {
-    void status.refetch();
-    if (canRead) {
-      void environments.refetch();
-      void deployments.refetch();
-    }
-  };
-  const busy = status.isFetching || environments.isFetching || deployments.isFetching;
+  const status = useGitHubActionsStatus();
+  const hasGitHubRepository = Boolean(project?.source_url && safeGithubUrl(project.source_url));
+  const canRead = status.data?.configured === true && hasGitHubRepository;
+  const deployments = useGitHubDeployments(project?.id, canRead);
+  const [environment, setEnvironment] = useState("all");
+  const environments = useMemo(
+    () => [
+      ...new Set((deployments.data?.results ?? []).map((item) => item.environment).filter(Boolean)),
+    ],
+    [deployments.data?.results],
+  );
+  const filtered = (deployments.data?.results ?? []).filter(
+    (item) => environment === "all" || item.environment === environment,
+  );
 
   return (
     <div className="space-y-4 p-5" data-testid="deployments-page">
@@ -143,18 +48,35 @@ function DeploymentsPage() {
           </h1>
           <p className="text-muted-foreground">
             {project
-              ? `Environnements et déploiements GitLab de ${project.name}.`
-              : "Sélectionnez un projet pour consulter ses déploiements GitLab."}
+              ? `Historique réel des environnements GitHub de ${project.name}.`
+              : "Sélectionnez un projet importé depuis GitHub pour consulter ses déploiements."}
           </p>
         </div>
-        {status.data && <GitLabStatusBadge status={status.data} />}
+        {deployments.data && environments.length > 0 && (
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            Environnement
+            <select
+              aria-label="Filtrer par environnement"
+              value={environment}
+              onChange={(event) => setEnvironment(event.target.value)}
+              className="rounded-lg border bg-card px-3 py-2 text-foreground"
+            >
+              <option value="all">Tous</option>
+              {environments.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <button
           type="button"
-          onClick={refresh}
-          disabled={busy}
+          onClick={() => void deployments.refetch()}
+          disabled={!canRead || deployments.isFetching}
           className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2 text-[12px] disabled:opacity-50"
         >
-          {busy ? (
+          {deployments.isFetching ? (
             <Loader2 className="size-3.5 animate-spin" />
           ) : (
             <RefreshCw className="size-3.5" />
@@ -163,97 +85,111 @@ function DeploymentsPage() {
         </button>
       </div>
 
-      {!project ? (
+      {status.isLoading ? (
+        <LoadingBlock label="Vérification de GitHub Actions…" />
+      ) : status.isError ? (
+        <div className="surface">
+          <ErrorBlock error={status.error} onRetry={() => void status.refetch()} />
+        </div>
+      ) : !status.data?.configured ? (
+        <div className="surface p-4 text-sm text-muted-foreground">
+          {status.data?.message || "L'intégration GitHub Actions est désactivée."}
+        </div>
+      ) : !project ? (
         <div className="surface">
           <EmptyBlock
             title="Aucun projet sélectionné"
             description="Importez ou sélectionnez un projet depuis la barre latérale."
           />
         </div>
-      ) : status.isLoading ? (
-        <LoadingBlock label="Vérification de l'intégration GitLab…" />
-      ) : status.isError ? (
+      ) : !hasGitHubRepository ? (
         <div className="surface">
-          <ErrorBlock error={status.error} onRetry={() => void status.refetch()} />
+          <EmptyBlock
+            title="Dépôt GitHub requis"
+            description="Importez ce projet depuis GitHub pour consulter ses environnements. Les archives ZIP et les autres hébergeurs n'ont pas d'historique GitHub."
+          />
+        </div>
+      ) : deployments.isLoading ? (
+        <LoadingBlock label="Chargement de l'historique des déploiements…" />
+      ) : deployments.isError ? (
+        <div className="surface">
+          <ErrorBlock error={deployments.error} onRetry={() => void deployments.refetch()} />
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="surface">
+          <EmptyBlock
+            title="Aucun déploiement GitHub"
+            description="GitHub ne renvoie aucun déploiement pour cet environnement. CodePulse consulte l'historique sans lancer ni modifier de déploiement."
+          />
         </div>
       ) : (
-        <>
-          <GitLabStatusBanner status={status.data} />
-          <GitLabProjectPathCard project={project} disabled={status.isFetching} />
-
-          {!configured ? (
-            <div className="surface">
-              <EmptyBlock
-                title="Aucun déploiement affiché"
-                description="L'intégration GitLab n'est pas configurée sur cette instance. Aucun historique fictif n'est présenté."
-              />
-            </div>
-          ) : !hasPath ? (
-            <div className="surface">
-              <EmptyBlock
-                title="Aucun projet GitLab associé"
-                description="Renseignez le chemin groupe/projet ci-dessus, puis actualisez pour lire les environnements et déploiements réels."
-              />
-            </div>
-          ) : (
-            <div className="grid gap-4 xl:grid-cols-[38%_1fr]">
-              <div className="surface overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-                  <span className="font-semibold">Environnements</span>
-                  <GitLabReadOnlyNote />
-                </div>
-                {environments.isLoading ? (
-                  <LoadingBlock />
-                ) : environments.isError ? (
-                  <ErrorBlock
-                    error={environments.error}
-                    onRetry={() => void environments.refetch()}
-                  />
-                ) : (environments.data?.results ?? []).length === 0 ? (
-                  <EmptyBlock
-                    title="Aucun environnement GitLab"
-                    description="GitLab n'a déclaré aucun environnement pour ce projet."
-                  />
-                ) : (
-                  <>
-                    <EnvironmentsTable environments={environments.data?.results ?? []} />
-                    {environments.data?.truncated && (
-                      <p className="border-t px-4 py-2 text-[10.5px] text-warning">
-                        Liste limitée par la pagination GitLab.
-                      </p>
-                    )}
-                  </>
-                )}
-              </div>
-
-              <div className="surface overflow-hidden">
-                <div className="border-b px-4 py-3 font-semibold">Déploiements</div>
-                {deployments.isLoading ? (
-                  <LoadingBlock />
-                ) : deployments.isError ? (
-                  <ErrorBlock
-                    error={deployments.error}
-                    onRetry={() => void deployments.refetch()}
-                  />
-                ) : (deployments.data?.results ?? []).length === 0 ? (
-                  <EmptyBlock
-                    title="Aucun déploiement enregistré"
-                    description="GitLab n'a enregistré aucun déploiement pour ce projet. Déclarez un job avec environment: (par exemple production) dans .gitlab-ci.yml ; cette page ne présente aucun historique fictif."
-                  />
-                ) : (
-                  <>
-                    <DeploymentsTable deployments={deployments.data?.results ?? []} />
-                    {deployments.data?.truncated && (
-                      <p className="border-t px-4 py-2 text-[10.5px] text-warning">
-                        Liste limitée par la pagination GitLab.
-                      </p>
-                    )}
-                  </>
-                )}
-              </div>
-            </div>
-          )}
-        </>
+        <div className="surface overflow-hidden">
+          <div className="border-b px-4 py-3 text-sm font-medium">
+            Historique · {deployments.data?.repository} · {filtered.length} résultat(s)
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead className="text-left text-xs text-muted-foreground">
+                <tr className="border-b">
+                  <th className="px-4 py-3 font-normal">Environnement</th>
+                  <th className="font-normal">Statut</th>
+                  <th className="font-normal">Référence</th>
+                  <th className="font-normal">Commit</th>
+                  <th className="font-normal">Date</th>
+                  <th className="pr-4 font-normal">GitHub</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((deployment) => (
+                  <tr key={deployment.id} className="border-b last:border-0">
+                    <td className="px-4 py-3 font-medium">{deployment.environment || "—"}</td>
+                    <td>
+                      <span
+                        className={cn(
+                          "rounded-full px-2 py-0.5 text-xs capitalize",
+                          deployment.status === "success"
+                            ? "bg-success/15 text-success"
+                            : deployment.status === "failure" || deployment.status === "error"
+                              ? "bg-critical/15 text-critical"
+                              : "bg-warning/15 text-warning",
+                        )}
+                      >
+                        {deployment.status.replaceAll("_", " ")}
+                      </span>
+                      {deployment.description && (
+                        <span className="ml-2 text-xs text-muted-foreground">
+                          {deployment.description}
+                        </span>
+                      )}
+                    </td>
+                    <td>{deployment.ref || "—"}</td>
+                    <td className="font-mono text-xs">
+                      {deployment.commit_sha.slice(0, 8) || "—"}
+                    </td>
+                    <td>{formatDate(deployment.created_at)}</td>
+                    <td className="pr-4">
+                      {safeGithubUrl(deployment.link) ? (
+                        <a
+                          href={safeGithubUrl(deployment.link) ?? undefined}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-primary"
+                        >
+                          Ouvrir <ExternalLink className="size-3" />
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="border-t px-4 py-3 text-xs text-muted-foreground">
+            Lecture seule : aucune cible n'est déployée ni modifiée depuis CodePulse.
+          </p>
+        </div>
       )}
     </div>
   );

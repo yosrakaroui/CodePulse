@@ -58,6 +58,51 @@ export async function importGit(payload: {
   });
 }
 
+export interface GitHubRepository {
+  full_name: string;
+  html_url: string;
+  private: boolean;
+  default_branch: string;
+  description: string;
+}
+
+export async function listGitHubRepositories() {
+  return request<{
+    connected: boolean;
+    private_access: boolean;
+    private_access_configured: boolean;
+    repositories: GitHubRepository[];
+  }>("/projects/github/repositories/");
+}
+
+export async function startGitHubPrivateAccess() {
+  const result = await request<{ url: string }>("/projects/github/private-access/", {
+    method: "POST",
+    credentials: "include",
+  });
+  window.location.assign(result.url);
+}
+
+export async function importGitHub(payload: {
+  url: string;
+  ref?: string;
+  name?: string;
+  description?: string;
+}) {
+  return request<Project>("/projects/import/github/", { method: "POST", body: payload });
+}
+
+export async function disconnectGitHubPrivateAccess() {
+  await request<void>("/projects/github/disconnect/", { method: "DELETE" });
+}
+
+export async function reimportGitHub(projectId: string, ref?: string) {
+  return request<Project>(`/projects/${projectId}/reimport/github/`, {
+    method: "POST",
+    body: ref ? { ref } : {},
+  });
+}
+
 export async function listProjectFiles(projectId: string): Promise<ProjectFile[]> {
   const results: ProjectFile[] = [];
   for (let page = 1; page <= 25; page += 1) {
@@ -85,6 +130,7 @@ export const projectSourceLabels: Record<string, string> = {
   manual: "Projet manuel",
   zip: "Archive ZIP",
   git: "Dépôt Git",
+  github: "Dépôt GitHub",
 };
 
 export const projectImportLabels: Record<string, string> = {

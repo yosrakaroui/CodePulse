@@ -84,7 +84,7 @@ def parse_zip_archive(archive_bytes: bytes) -> tuple[list[ImportedFile], int]:
 
     with archive:
         infos = archive.infolist()
-        if len(infos) > settings.MAX_ZIP_FILES:
+        if len(infos) > min(settings.MAX_SOURCE_FILES, settings.MAX_ZIP_FILES):
             raise ImportRejected("L'archive contient trop d'entrées.")
         total_uncompressed = 0
         total_compressed = 0
@@ -98,7 +98,9 @@ def parse_zip_archive(archive_bytes: bytes) -> tuple[list[ImportedFile], int]:
             _check_entry(info)
             total_uncompressed += info.file_size
             total_compressed += info.compress_size
-            if total_uncompressed > settings.MAX_ZIP_UNCOMPRESSED_BYTES:
+            if total_uncompressed > min(
+                settings.MAX_SOURCE_BYTES, settings.MAX_ZIP_UNCOMPRESSED_BYTES
+            ):
                 raise ImportRejected("Le contenu décompressé de l'archive dépasse la limite.")
             path = normalize_path(info.filename)
             if path in seen:

@@ -76,6 +76,8 @@ def create_project_with_files(
     description: str,
     source_type: str,
     source_url: str = "",
+    source_ref: str = "",
+    source_repository: str = "",
     files: list[ImportedFile],
     skipped_files_count: int,
 ) -> Project:
@@ -86,6 +88,8 @@ def create_project_with_files(
             description=description,
             source_type=source_type,
             source_url=source_url,
+            source_ref=source_ref,
+            source_repository=source_repository,
             import_status=Project.ImportStatus.COMPLETED,
             files_count=len(files),
             skipped_files_count=skipped_files_count,

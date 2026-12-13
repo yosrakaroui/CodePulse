@@ -1,95 +1,138 @@
-# CodePulse
+# CodePulse AI
 
-**A clearer way to review code quality and security signals.**
+**CodePulse aide les équipes à repérer et examiner les risques de sécurité et de maintenabilité dans un projet logiciel.**
 
-CodePulse turns a source-code project into a focused review workflow. Teams can import a repository, run static analysis, inspect findings with file-level context, and share the results as reports.
+La plateforme rassemble dans un même espace l’import du code, l’analyse statique, l’examen des résultats, l’exécution isolée de tests, l’assistance IA et la consultation de l’historique CI GitHub Actions. L’objectif est de rendre les signaux techniques plus faciles à comprendre et à prioriser.
 
-## Why CodePulse matters
+> Les captures ci-dessous montrent une démonstration réelle de l’application. Les nombres affichés sont ceux de cette démonstration et peuvent varier selon le projet analysé.
 
-Code reviews are easier when potential risks and maintainability issues are visible in one place. CodePulse helps teams:
+## Ce que CodePulse apporte
 
-- Spot patterns that may deserve attention before release.
-- See where a finding occurs and why it was raised.
-- Review security and code-quality signals together.
-- Share analysis results in downloadable reports.
+- **Une vue d’ensemble** : retrouver le projet, les résultats récents et les modules disponibles au même endroit.
+- **Une analyse guidée** : importer un projet, choisir les analyseurs et suivre leur exécution.
+- **Des résultats exploitables** : consulter le niveau de sévérité, le fichier concerné, l’extrait masqué si nécessaire et une recommandation de vérification.
+- **Un environnement plus sûr pour les outils** : les analyseurs et tests concernés s’exécutent dans des conteneurs Docker isolés, sans réseau et avec des restrictions de sécurité.
+- **Un partage facilité** : exporter les rapports et consulter l’historique des analyses.
 
-Findings are **signals for human review**, not confirmed vulnerabilities. CodePulse does not claim that an automated scan replaces an engineer's judgment.
+Les résultats sont des **indicateurs à vérifier par une personne**. Ils ne confirment pas automatiquement une vulnérabilité et une analyse sans résultat ne garantit pas l’absence de problème.
 
-## Account access
+## Parcours de démonstration
 
-CodePulse provides email-based account registration and sign-in. The social sign-in buttons are marked “Soon” in this demo and are not active.
+### 1. Démarrer avec un espace vide
 
-### 1. Create an account
+Le tableau de bord présente les deux façons de commencer : importer une archive ZIP ou un dépôt Git.
 
-New users can register with their name, email address, and password.
+<img src="docs/screenshots/demo-01-dashboard-empty.png" alt="Tableau de bord sans projet avec les options d'import" width="1000">
 
-<img src="docs/screenshots/account-01-sign-up.png" alt="CodePulse account registration screen" width="800">
+### 2. Importer le code
 
-### 2. Sign in
+Une archive ZIP peut être importée depuis l’interface, avec une limite affichée de 10 Mo. Le code importé est conservé côté backend pour l’analyse.
 
-Returning users can sign in with their account credentials. The email and password fields in this documentation copy have been redacted.
+<img src="docs/screenshots/demo-02-import-zip.png" alt="Fenêtre d'import d'une archive ZIP" width="1000">
 
-<img src="docs/screenshots/account-02-log-in.png" alt="CodePulse sign-in screen with personal fields redacted" width="800">
-## Product walkthrough
+L’onglet GitHub permet de retrouver ses dépôts après connexion ou d’importer un dépôt public par URL.
 
-The screenshots follow the main workflow, from reviewing a project to sharing analysis results. Personal account details have been removed from the copies used here.
+<img src="docs/screenshots/demo-03-import-github.png" alt="Options d'import depuis GitHub ou par URL" width="1000">
 
-### 1. Project overview
+Le formulaire Git permet de préciser une URL de dépôt. La capture indique une limite de 2 000 fichiers et 20 Mo de sources analysables.
 
-The dashboard brings project status, recent analysis, findings, and available modules together.
+<img src="docs/screenshots/demo-04-import-git-url.png" alt="Formulaire d'import d'un dépôt Git" width="1000">
 
-<img src="docs/screenshots/showcase-01-dashboard.png" alt="CodePulse project dashboard" width="1000">
+### 3. Comprendre l’état du projet
 
-### 2. Bring a project into CodePulse
+Après import et analyse, le tableau de bord rassemble les indicateurs principaux. Dans cette capture : **419 fichiers**, **177 résultats**, dont **100 classés Critique ou Élevé**, et une couverture d’analyse de **1 projet sur 4**.
 
-Import a source archive or connect a Git repository to begin a review.
+<img src="docs/screenshots/demo-05-dashboard-project.png" alt="Tableau de bord d'un projet analysé" width="1000">
 
-<img src="docs/screenshots/showcase-02-project-import.png" alt="Import a project archive or Git repository" width="1000">
+Ces chiffres décrivent uniquement l’état de ce projet et de cette exécution. La tuile de couverture des tests est vide, et la tuile CI/CD du tableau de bord affiche « Disabled » dans cette capture.
 
-### 3. Choose an analysis
+### 4. Choisir les contrôles à lancer
 
-Start a scan and select the available analyzers for the project.
+L’utilisateur peut sélectionner les analyseurs disponibles pour le projet. L’interface explique le rôle de chaque contrôle avant le lancement.
 
-<img src="docs/screenshots/showcase-03-run-analysis.png" alt="Choose analyzers and start a project analysis" width="1000">
+<img src="docs/screenshots/demo-06-analysis-select.png" alt="Sélection des analyseurs disponibles" width="1000">
 
-### 4. Review the completed scan
+La liste comprend notamment la détection de secrets, les heuristiques Python et JavaScript/TypeScript, Radon, Semgrep et ESLint. Les outils Semgrep et ESLint s’exécutent dans la sandbox Docker selon la configuration indiquée par l’application.
 
-See the scan outcome, files analyzed, and a summary of the results.
+<img src="docs/screenshots/demo-07-analysis-analyzers.png" alt="Détail des analyseurs de complexité et de qualité" width="1000">
 
-<img src="docs/screenshots/showcase-04-analysis-results.png" alt="Completed analysis with a summary of analyzer results" width="1000">
+### 5. Suivre l’exécution et lire son résultat
 
-### 5. Investigate security signals
+Pendant le traitement, l’interface affiche l’état d’avancement de l’analyse.
 
-Security findings include a severity, source location, and an explanation to help an engineer decide what to review next.
+<img src="docs/screenshots/demo-08-analysis-running.png" alt="Analyse en cours" width="1000">
 
-<img src="docs/screenshots/showcase-05-security-findings.png" alt="Security finding with location and explanation" width="1000">
+Une fois terminée, le récapitulatif indique les fichiers analysés, le nombre de résultats et le statut de chaque analyseur. Cette exécution porte sur 419 fichiers et affiche 177 résultats. L’interface signale aussi que les résultats ont été tronqués par les limites du backend.
 
-### 6. Improve maintainability
+<img src="docs/screenshots/demo-09-analysis-completed.png" alt="Analyse terminée et statut des analyseurs" width="1000">
 
-CodePulse also highlights maintainability patterns, such as functions whose complexity may make them harder to understand or change.
+### 6. Examiner les résultats de sécurité et de maintenabilité
 
-<img src="docs/screenshots/showcase-06-maintainability-finding.png" alt="Maintainability finding showing a high-complexity function" width="1000">
+La page **Security** affiche **93 résultats** et permet de rechercher et filtrer les alertes. Dans cette capture, une valeur ressemblant à un secret est signalée ; son contenu est masqué et n’est pas conservé dans le résultat affiché.
 
-### 7. Share the results
+<img src="docs/screenshots/demo-10-security-findings.png" alt="Résultats de sécurité avec valeurs sensibles masquées" width="1000">
 
-Download reports in JSON, HTML, or PDF, and revisit the analysis history.
+La page **Code Smells** affiche **84 résultats** et met en évidence des indicateurs de maintenabilité. Ici, l’analyse Radon signale notamment un indice de maintenabilité faible. Ce type de signal aide à repérer les fichiers à examiner en priorité.
 
-<img src="docs/screenshots/showcase-07-reports.png" alt="Analysis history and downloadable reports" width="1000">
+<img src="docs/screenshots/demo-11-code-smells.png" alt="Résultats d'analyse de maintenabilité" width="1000">
 
-## Capabilities
+### 7. Lancer des tests dans la sandbox
 
-- Project import from ZIP archives and Git repositories.
-- Static analysis for security and code-quality patterns.
-- Findings with severity, file and line references, code context, and review guidance.
-- Analysis history and JSON, HTML, and PDF reports.
-- Optional sandboxed analyzers and test execution when the Docker sandbox is configured.
+La page Testing présente les frameworks pris en charge et les restrictions de la sandbox : réseau désactivé, système de fichiers racine en lecture seule, utilisateur non privilégié et limites de ressources.
 
-The AI assistant, CI/CD, and deployment screens are optional integrations. They are shown as disabled in this demo because they have not been connected.
+<img src="docs/screenshots/demo-12-testing-sandbox.png" alt="Configuration de la sandbox et historique des tests" width="1000">
 
-## Technology
+**Limite visible dans cette capture :** la dernière exécution Jest est indiquée comme échouée avec `0/0` tests. La sandbox est activée, mais cette capture ne démontre pas la réussite de cette exécution ; la configuration et les dépendances de tests propres à chaque projet doivent être vérifiées.
 
-Django REST Framework · React · TypeScript · PostgreSQL · Redis · Celery · Docker
+### 8. Consulter la CI GitHub Actions
+
+La page CI/CD affiche en lecture seule les exécutions GitHub Actions du dépôt. La capture montre une exécution réussie et ses jobs, notamment les contrôles backend, frontend, sécurité et les vérifications d’images Docker.
+
+<img src="docs/screenshots/demo-13-github-actions.png" alt="Historique GitHub Actions et jobs réussis" width="1000">
+
+CodePulse consulte l’historique : cette page ne lance ni ne modifie les workflows GitHub Actions. La capture montre l’état du workflow à ce moment-là ; elle ne constitue pas une garantie pour les exécutions futures.
+
+### 9. Demander une explication à l’assistant IA
+
+L’assistant répond à une question sur les résultats du projet. Dans l’exemple, il distingue les résultats critiques des résultats élevés à partir du contexte disponible. Les réponses sont affichées en texte et ne sont pas exécutées comme du code.
+
+<img src="docs/screenshots/demo-14-ai-assistant.png" alt="Assistant IA répondant à une question sur les résultats" width="1000">
+
+L’assistant nécessite un fournisseur compatible configuré côté serveur. Sa disponibilité dépend de cette configuration et des limites du fournisseur.
+
+### 10. Partager les rapports
+
+La page Reports rassemble les analyses terminées, leur historique et les exports disponibles en **JSON**, **HTML** et **PDF**.
+
+<img src="docs/screenshots/demo-15-reports.png" alt="Historique et téléchargements de rapports JSON HTML et PDF" width="1000">
+
+## Fonctionnalités montrées dans cette démonstration
+
+- Import d’un projet par ZIP ou dépôt Git/GitHub.
+- Analyse statique avec plusieurs contrôles de sécurité et de qualité du code.
+- Affichage et filtrage des résultats, avec contexte de fichier et recommandations.
+- Exécution de tests dans une sandbox Docker isolée, sous réserve de compatibilité du projet testé.
+- Assistant IA configuré côté serveur et limité au contexte disponible.
+- Historique des analyses et exports JSON, HTML et PDF.
+- Consultation en lecture seule de l’historique GitHub Actions.
+
+## Limites à garder en tête
+
+- Les résultats de sécurité et de qualité sont des signaux heuristiques qui demandent une revue humaine.
+- Les limites de taille et de volume peuvent tronquer une analyse.
+- La réussite d’une exécution de test dépend aussi du framework, des dépendances et de la configuration du dépôt analysé.
+- L’assistant dépend du fournisseur et de ses quotas ; il n’est pas nécessaire au fonctionnement des analyses statiques.
+- L’historique GitHub Actions est consulté en lecture seule.
+
+## Accès au compte
+
+La page de connexion propose les options Google, GitHub et e-mail. La capture ci-dessous montre l’écran en thème clair ; l’adresse préremplie a été masquée dans la copie du README.
+
+<img src="docs/screenshots/account-01-sign-in-light.png" alt="Page de connexion CodePulse en thème clair, adresse masquée" width="800">
+## Technologies principales
+
+Django REST Framework · React · TypeScript · PostgreSQL · Redis · Celery · Docker · GitHub Actions
 
 ---
 
-*The included demo project uses synthetic example code for demonstration. Analysis findings are heuristic indicators that should be reviewed in context.*
+*Les captures de démonstration ont été prises le 13 décembre 2026. Les informations de compte visibles ont été masquées dans les copies intégrées à ce README.*

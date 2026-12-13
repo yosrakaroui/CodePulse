@@ -15,6 +15,10 @@ _ASSIGNMENT_RE = re.compile(
     r"(\"[^\"\n]*\"|'[^'\n]*'|[^\s,;}\]\n]+)"
 )
 _URL_CREDENTIALS_RE = re.compile(r"(?i)\b(https?://)([^/\s:@]+):([^/\s@]+)@")
+_OAUTH_QUERY_SECRET_RE = re.compile(
+    r"(?i)([?&](?:code|state|access_token|refresh_token|id_token|code_verifier|client_secret)=)"
+    r"[^&\s\"']+"
+)
 _JWT_RE = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b")
 _PRIVATE_KEY_RE = re.compile(
     r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----.*?-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----",
@@ -44,6 +48,7 @@ def mask_secrets(text: str | None) -> str:
         return ""
     masked = _PRIVATE_KEY_RE.sub("[CLE PRIVEE MASQUEE]", text)
     masked = _URL_CREDENTIALS_RE.sub(r"\1\2:***@", masked)
+    masked = _OAUTH_QUERY_SECRET_RE.sub(r"\1***", masked)
     masked = _AUTHORIZATION_HEADER_RE.sub("authorization: ***", masked)
     masked = _BEARER_RE.sub(r"\1 ***", masked)
     masked = _JWT_RE.sub(_REDACTED, masked)

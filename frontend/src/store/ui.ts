@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type ImportMode = "zip" | "git";
+export type ImportMode = "zip" | "git" | "github";
 
 interface UiState {
   importMode: ImportMode | null;

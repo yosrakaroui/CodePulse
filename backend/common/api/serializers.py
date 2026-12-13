@@ -8,6 +8,7 @@ class HealthCheckSerializer(serializers.Serializer):
 class ReadinessChecksSerializer(serializers.Serializer):
     database = HealthCheckSerializer()
     redis = HealthCheckSerializer()
+    sandbox = HealthCheckSerializer()
 
 
 class HealthLiveSerializer(serializers.Serializer):

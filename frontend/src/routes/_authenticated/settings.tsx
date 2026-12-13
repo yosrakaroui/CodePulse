@@ -124,7 +124,11 @@ function SettingsPage() {
               </div>
               <div className="flex justify-between gap-3">
                 <dt className="text-muted-foreground">Source</dt>
-                <dd>{projectSourceLabels[project.source_type] ?? project.source_type}</dd>
+                <dd>
+                  {project.source_type === "github"
+                    ? `GitHub · ${project.source_repository || project.source_url.replace("https://github.com/", "")}${project.source_ref ? ` @ ${project.source_ref}` : ""}`
+                    : (projectSourceLabels[project.source_type] ?? project.source_type)}
+                </dd>
               </div>
               <div className="flex justify-between gap-3">
                 <dt className="text-muted-foreground">Import</dt>
@@ -219,16 +223,23 @@ function SettingsPage() {
         </div>
         <ul className="space-y-1.5 text-[11.5px] text-muted-foreground">
           <li>• Réinitialisation de mot de passe par e-mail : aucun endpoint backend.</li>
-          <li>• Connexion sociale (Google, GitHub, GitLab, Facebook) : non proposée par l'API.</li>
+          <li>
+            • Connexion sociale disponible via Google et GitHub selon la configuration OAuth
+            serveur.
+          </li>
           <li>
             • Assistant IA : désactivé par défaut ; aucun appel réseau tant que ASSISTANT_ENABLED,
             ASSISTANT_BASE_URL et ASSISTANT_MODEL ne sont pas configurés côté serveur. Les réponses
             sont enregistrées par projet et ne sont jamais simulées.
           </li>
           <li>
-            • CI/CD et déploiements : lecture seule via l'API GitLab ; désactivés tant que
-            GITLAB_ENABLED, GITLAB_URL et GITLAB_TOKEN ne sont pas configurés. Aucune exécution
-            simulée.
+            • CI/CD : historique GitHub Actions en lecture seule, sans déclenchement de workflows.
+            Les dépôts publics sont accessibles sans jeton ; pour un dépôt privé, configurez
+            GITHUB_TOKEN côté serveur avec les droits de lecture Actions.
+          </li>
+          <li>
+            • Déploiements : historique GitHub en lecture seule, filtrable par environnement. Aucun
+            déploiement n'est déclenché ni modifié depuis l'application.
           </li>
           <li>
             • Le code importé n'est jamais exécuté par Django ; seuls les tests utilisent une

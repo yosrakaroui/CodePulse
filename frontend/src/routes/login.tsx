@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
 import { friendlyApiError } from "@/api/errors";
@@ -45,6 +45,10 @@ function LoginPage() {
   const [formError, setFormError] = useState("");
   const [loading, setLoading] = useState(false);
   const [resetting, setResetting] = useState(false);
+  useEffect(() => {
+    const message = new URLSearchParams(window.location.search).get("oauth_error");
+    if (message) setFormError(message);
+  }, []);
   const done = () => navigate({ to: "/", replace: true });
 
   const submit = async (e: FormEvent) => {

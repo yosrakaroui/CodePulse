@@ -8,6 +8,83 @@ import type {
   Project,
 } from "./types";
 
+export interface GitHubActionsStatus {
+  enabled: boolean;
+  configured: boolean;
+  reason: string;
+  message: string;
+  token_configured: boolean;
+  read_only: boolean;
+}
+
+export interface GitHubWorkflowRun {
+  id: number;
+  name: string;
+  status: string;
+  conclusion: string;
+  branch: string;
+  commit_sha: string;
+  run_number: number;
+  created_at: string | null;
+  updated_at: string | null;
+  link: string;
+}
+
+export interface GitHubWorkflowList {
+  read_only: boolean;
+  repository: string;
+  results: GitHubWorkflowRun[];
+}
+
+export interface GitHubWorkflowDetail {
+  read_only: boolean;
+  workflow: Record<string, unknown>;
+  jobs: Array<{
+    id: number;
+    name: string;
+    status: string;
+    conclusion: string;
+    started_at: string | null;
+    completed_at: string | null;
+    link: string;
+  }>;
+}
+
+export interface GitHubDeploymentList {
+  read_only: boolean;
+  repository: string;
+  results: Array<{
+    id: number;
+    environment: string;
+    status: string;
+    ref: string;
+    commit_sha: string;
+    created_at: string | null;
+    updated_at: string | null;
+    description: string;
+    link: string;
+  }>;
+}
+
+export async function getGitHubActionsStatus(): Promise<GitHubActionsStatus> {
+  return request<GitHubActionsStatus>("/integrations/github-actions/status/");
+}
+
+export async function listGitHubWorkflowRuns(projectId: string): Promise<GitHubWorkflowList> {
+  return request<GitHubWorkflowList>(`/projects/${projectId}/github-actions/workflows/`);
+}
+
+export async function getGitHubWorkflowRun(
+  projectId: string,
+  runId: number,
+): Promise<GitHubWorkflowDetail> {
+  return request<GitHubWorkflowDetail>(`/projects/${projectId}/github-actions/workflows/${runId}/`);
+}
+
+export async function listGitHubDeployments(projectId: string): Promise<GitHubDeploymentList> {
+  return request<GitHubDeploymentList>(`/projects/${projectId}/github-actions/deployments/`);
+}
+
 export async function getGitLabStatus(): Promise<GitLabStatus> {
   return request<GitLabStatus>("/integrations/gitlab/status/");
 }

@@ -1,14 +1,38 @@
 from django.urls import path
 
 from integrations.api.views import (
+    GitHubActionsStatusView,
     GitLabStatusView,
     ProjectDeploymentListView,
     ProjectEnvironmentListView,
+    ProjectGitHubDeploymentListView,
+    ProjectGitHubWorkflowDetailView,
+    ProjectGitHubWorkflowListView,
     ProjectPipelineDetailView,
     ProjectPipelineListView,
 )
 
 urlpatterns = [
+    path(
+        "integrations/github-actions/status/",
+        GitHubActionsStatusView.as_view(),
+        name="github-actions-status",
+    ),
+    path(
+        "projects/<uuid:project_id>/github-actions/workflows/",
+        ProjectGitHubWorkflowListView.as_view(),
+        name="project-github-workflows",
+    ),
+    path(
+        "projects/<uuid:project_id>/github-actions/deployments/",
+        ProjectGitHubDeploymentListView.as_view(),
+        name="project-github-deployments",
+    ),
+    path(
+        "projects/<uuid:project_id>/github-actions/workflows/<int:run_id>/",
+        ProjectGitHubWorkflowDetailView.as_view(),
+        name="project-github-workflow-detail",
+    ),
     path(
         "integrations/gitlab/status/",
         GitLabStatusView.as_view(),

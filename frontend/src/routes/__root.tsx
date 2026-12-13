@@ -21,7 +21,7 @@ import { AppHeader } from "@/components/layout/AppHeader";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
 
-const publicPaths = ["/login", "/signup", "/reset-password"];
+const publicPaths = ["/login", "/signup", "/reset-password", "/oauth/callback"];
 
 function isPublicPath(pathname: string) {
   return publicPaths.includes(pathname);

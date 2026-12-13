@@ -203,7 +203,7 @@ def test_other_user_cannot_read_run_or_trigger_tests(auth_client, other_user, us
 def test_capabilities_report_isolation(auth_client, monkeypatch):
     monkeypatch.setattr(settings, "SANDBOX_ENABLED", True)
     monkeypatch.setattr(
-        "testing.services.capabilities.sandbox_status",
+        "testing.services.capabilities.worker_sandbox_status",
         lambda framework: type(
             "Status",
             (),

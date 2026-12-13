@@ -15,6 +15,11 @@ export const queryKeys = {
   testRuns: (projectId: string) => ["test-runs", projectId] as const,
   testRun: (testRunId: string) => ["test-run", testRunId] as const,
   gitlabStatus: ["gitlab-status"] as const,
+  githubActionsStatus: ["github-actions-status"] as const,
+  githubWorkflowRuns: (projectId: string) => ["github-workflow-runs", projectId] as const,
+  githubWorkflowRun: (projectId: string, runId: number) =>
+    ["github-workflow-run", projectId, runId] as const,
+  githubDeployments: (projectId: string) => ["github-deployments", projectId] as const,
   gitlabPipelines: (projectId: string) => ["gitlab-pipelines", projectId] as const,
   gitlabPipeline: (projectId: string, pipelineId: number) =>
     ["gitlab-pipeline", projectId, pipelineId] as const,

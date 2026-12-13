@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # Étape 1 : installe les dépendances à partir du lockfile npm.
-FROM node:24.22.0-alpine3.24 AS dependencies
+FROM node:24.24.0-alpine3.24 AS dependencies
 
 WORKDIR /app
 
@@ -26,7 +26,7 @@ RUN npm run build
 
 
 # Étape 3 : ne garde que le serveur construit pour exécuter l'application.
-FROM node:24.22.0-alpine3.24 AS runtime
+FROM node:24.24.0-alpine3.24 AS runtime
 
 ENV NODE_ENV=production
 ENV NITRO_HOST=0.0.0.0
@@ -34,6 +34,9 @@ ENV NITRO_PORT=8080
 ENV PORT=8080
 
 WORKDIR /app
+
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 COPY --from=builder --chown=node:node /app/.output ./.output
 

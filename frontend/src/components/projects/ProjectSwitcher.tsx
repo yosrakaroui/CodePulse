@@ -1,6 +1,6 @@
 import { ChevronDown, FileArchive, GitBranch, Plus, RefreshCw } from "lucide-react";
 
-import { useActiveProject } from "@/api/hooks";
+import { useActiveProject, useReimportGitHub } from "@/api/hooks";
 import { projectImportLabels, projectSourceLabels } from "@/api/projects";
 import { StatusPill } from "@/components/common/AsyncState";
 import {
@@ -14,11 +14,13 @@ import {
 import { cn } from "@/lib/utils";
 import { useProjectStore } from "@/store/project";
 import { useUiStore } from "@/store/ui";
+import { toast } from "sonner";
 
 export function ProjectSwitcher() {
   const { project, projects, isLoading } = useActiveProject();
   const setSelectedProjectId = useProjectStore((state) => state.setSelectedProjectId);
   const openImport = useUiStore((state) => state.openImport);
+  const reimport = useReimportGitHub();
 
   if (!project) {
     return (
@@ -58,7 +60,9 @@ export function ProjectSwitcher() {
               <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
             </span>
             <span className="block truncate text-[11px] text-muted-foreground">
-              {projectSourceLabels[project.source_type] ?? project.source_type}
+              {project.source_type === "github"
+                ? `GitHub · ${project.source_repository || project.source_url.replace("https://github.com/", "")}${project.source_ref ? ` @ ${project.source_ref}` : ""}`
+                : (projectSourceLabels[project.source_type] ?? project.source_type)}
             </span>
             <span className="mt-1 flex items-center justify-between gap-2 text-[10.5px] text-muted-foreground">
               <span>
@@ -95,11 +99,34 @@ export function ProjectSwitcher() {
           <DropdownMenuItem onClick={() => openImport("git")}>
             <GitBranch className="size-4" /> Importer un dépôt Git
           </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => openImport("github")}>
+            <GitBranch className="size-4" /> Importer un dépôt GitHub
+          </DropdownMenuItem>
           <DropdownMenuItem disabled>
             <RefreshCw className="size-4" /> La liste se rafraîchit automatiquement
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {project.source_type === "github" && (
+        <button
+          type="button"
+          disabled={reimport.isPending}
+          onClick={() =>
+            reimport.mutate(
+              { projectId: project.id, ...(project.source_ref ? { ref: project.source_ref } : {}) },
+              {
+                onSuccess: (updated) =>
+                  toast.success(`Dépôt GitHub mis à jour (${updated.files_count} fichiers).`),
+                onError: () => toast.error("La mise à jour GitHub a échoué."),
+              },
+            )
+          }
+          className="mt-2 flex w-full items-center justify-center gap-1 rounded border px-2 py-1.5 text-[11px] text-primary disabled:opacity-50"
+        >
+          <RefreshCw className={cn("size-3", reimport.isPending && "animate-spin")} /> Réimporter /
+          mettre à jour
+        </button>
+      )}
     </div>
   );
 }

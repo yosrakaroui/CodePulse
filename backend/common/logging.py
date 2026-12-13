@@ -24,6 +24,7 @@ def _known_secret_values() -> tuple[str, ...]:
             settings.DATABASES.get("default", {}).get("PASSWORD", ""),
             getattr(settings, "ASSISTANT_API_KEY", ""),
             getattr(settings, "GITLAB_TOKEN", ""),
+            getattr(settings, "GITHUB_TOKEN", ""),
             getattr(settings, "SONARQUBE_TOKEN", ""),
         ]
         broker = getattr(settings, "CELERY_BROKER_URL", "")

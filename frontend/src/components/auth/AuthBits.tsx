@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Code2, Eye, EyeOff, Hexagon, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -8,6 +8,7 @@ import {
   type SocialProvider,
 } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import { getOAuthProviders, type OAuthProviders } from "@/api/auth";
 
 export function AuthLayout({
   title,
@@ -131,26 +132,16 @@ const icons: Record<SocialProvider, ReactNode> = {
       <path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.9 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5z" />
     </svg>
   ),
-  gitlab: (
-    <svg viewBox="0 0 24 24" className="size-4" aria-hidden>
-      <path
-        fill="#FC6D26"
-        d="m23.6 9.6-.03-.09-3.27-8.53a.85.85 0 0 0-1.62.06l-2.2 6.75H7.52L5.32 1.04a.85.85 0 0 0-1.62-.06L.43 9.5l-.03.09a6.07 6.07 0 0 0 2.01 7.01l.01.01.03.02 4.98 3.73 2.46 1.86 1.5 1.13a1 1 0 0 0 1.22 0l1.5-1.13 2.46-1.86 5.01-3.75a6.07 6.07 0 0 0 2.01-7.01z"
-      />
-    </svg>
-  ),
-  facebook: (
-    <svg viewBox="0 0 24 24" className="size-4" aria-hidden>
-      <path
-        fill="#1877F2"
-        d="M24 12a12 12 0 1 0-13.9 11.9v-8.4h-3V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z"
-      />
-    </svg>
-  ),
 };
 
 export function SocialButtons({ onSignedIn }: { onSignedIn: () => void }) {
   const [busy, setBusy] = useState<SocialProvider | null>(null);
+  const [providers, setProviders] = useState<OAuthProviders | null>(null);
+  useEffect(() => {
+    void getOAuthProviders()
+      .then(setProviders)
+      .catch(() => setProviders({ google: false, github: false, github_private_access: false }));
+  }, []);
   const go = async (p: SocialProvider) => {
     setBusy(p);
     try {
@@ -169,18 +160,19 @@ export function SocialButtons({ onSignedIn }: { onSignedIn: () => void }) {
           key={p.id}
           type="button"
           onClick={() => go(p.id)}
-          disabled={busy !== null}
+          disabled={busy !== null || providers?.[p.id] === false}
           className="relative flex h-10 items-center justify-center gap-2 rounded-lg border bg-card text-[12.5px] font-medium transition hover:border-primary/60 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
         >
           {busy === p.id ? <Loader2 className="size-4 animate-spin" /> : icons[p.id]}
           Continue with {p.label}
-          {!p.available && (
-            <span className="absolute -top-2 right-2 rounded-full bg-muted px-1.5 text-[9.5px] text-muted-foreground">
-              Soon
-            </span>
-          )}
         </button>
       ))}
+      {providers && socialProviders.some((provider) => !providers[provider.id]) && (
+        <p className="col-span-full text-center text-[11px] text-muted-foreground">
+          Certains fournisseurs sont désactivés : leurs identifiants OAuth ne sont pas configurés
+          sur ce serveur.
+        </p>
+      )}
     </div>
   );
 }
