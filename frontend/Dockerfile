@@ -36,7 +36,7 @@ ENV PORT=8080
 WORKDIR /app
 
 RUN apk upgrade --no-cache
-RUN npm install --global npm@11
+RUN npm install --global npm@12.2.3
 
 COPY --from=builder --chown=node:node /app/.output ./.output
 

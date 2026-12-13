@@ -8,7 +8,7 @@ RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
-RUN npm install --global npm@11 jest@29.7.0 vitest@4.1.12 eslint@10.13.0 \
+RUN npm install --global npm@12.2.3 jest@29.7.0 vitest@4.1.12 eslint@10.13.0 \
     && npm cache clean --force \
     && mv /usr/local/bin/jest /usr/local/bin/jest-real
 
