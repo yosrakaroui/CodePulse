@@ -28,6 +28,7 @@ Branche : `feat/full-activation`
 | Intégrations sandbox réelles | 13 réussies, 1 ignorée (image Sonar facultative absente) |
 | CI GitHub Actions, run [49110579987](https://github.com/yosrakaroui/CodePulse/actions/runs/49110579987), commit `7180c6d` | 9 jobs réussis |
 | Configuration Compose locale et production-like | `config -q` réussi |
+| Redémarrage depuis zéro | `docker compose down -v` puis `up -d --build`; nouvelles bases PostgreSQL/Redis saines |
 | Conteneurs locaux | Backend, worker, frontend, PostgreSQL et Redis sains |
 | API `/api/health/ready/` | PostgreSQL, Redis et sandbox : `ok` |
 | Frontend `http://localhost:5174` | HTTP 200 |
@@ -72,6 +73,8 @@ Construire les images sandbox après une modification de leurs sources :
 ```
 
 Ne pas supprimer les volumes PostgreSQL ou Redis pour redémarrer l'application.
+Le test depuis zéro ci-dessus a supprimé les anciens volumes locaux et leurs
+données; l'instance actuelle utilise les nouveaux volumes vides.
 
 ## Fichiers principaux
 
