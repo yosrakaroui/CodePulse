@@ -58,7 +58,7 @@ présente.
 | --- | --- |
 | PostgreSQL | `pg_isready` avec la base et l'utilisateur configurés |
 | Redis | `redis-cli ping` |
-| Backend | `GET /api/health/live/` |
+| Backend | `GET /api/health/live/`; accepte 200 ou la redirection HTTPS 301 |
 | Worker | `celery inspect ping` |
 | Frontend | Requête HTTP locale sur `/login` |
 

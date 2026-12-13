@@ -51,7 +51,7 @@ EXPOSE 8000
 
 # Vérifie que Django répond sur son endpoint de vie.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/live/', timeout=3)" || exit 1
+    CMD python -c "import http.client,sys; c=http.client.HTTPConnection('127.0.0.1',8000,timeout=3); c.request('GET','/api/health/live/'); r=c.getresponse(); sys.exit(0 if r.status in (200,301) else 1)"
 
 CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--access-logfile", "-"]
 
