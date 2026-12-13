@@ -31,7 +31,7 @@ class FailingTask:
 def allow_sandbox(monkeypatch, *, available: bool = True, reason: str = "sandbox_ready"):
     monkeypatch.setattr(settings, "SANDBOX_ENABLED", True)
     monkeypatch.setattr(
-        "testing.services.execution.sandbox_status",
+        "testing.services.execution.worker_sandbox_status",
         lambda framework: SandboxStatus(framework, available, reason, "image:test"),
     )
 

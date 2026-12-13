@@ -21,7 +21,8 @@ from testing.services.exceptions import (
 from testing.services.frameworks import spec_for
 from testing.services.packaging import build_source_archive
 from testing.services.results import INFRA_CODES, parse_test_results, sanitize_output
-from testing.services.sandbox import run_in_sandbox, sandbox_status
+from testing.services.sandbox import run_in_sandbox
+from testing.services.worker_status import worker_sandbox_status
 
 logger = logging.getLogger("codepulse.testing")
 STALE_ERROR = "L'exécution a été interrompue ou a dépassé le délai maximal."
@@ -62,7 +63,7 @@ def mark_queue_failure(run: TestRun) -> None:
 
 
 def _sandbox_unavailable(framework: str) -> None:
-    status = sandbox_status(framework)
+    status = worker_sandbox_status(framework)
     if status.available:
         return
     code = "sandbox_disabled" if status.reason == "sandbox_disabled" else "sandbox_unavailable"
@@ -70,6 +71,7 @@ def _sandbox_unavailable(framework: str) -> None:
         "sandbox_disabled": "La sandbox de tests est désactivée sur cette instance.",
         "docker_unavailable": "Le moteur Docker de la sandbox est inaccessible.",
         "image_missing": "L'image de sandbox requise n'est pas construite sur cette instance.",
+        "worker_unavailable": "Le worker de la sandbox ne répond pas.",
     }
     raise SandboxUnavailable(
         messages.get(status.reason, "La sandbox de tests n'est pas disponible."),

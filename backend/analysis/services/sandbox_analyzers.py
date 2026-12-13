@@ -35,6 +35,7 @@ from testing.services.sandbox import (
     run_sandbox_command,
     sandbox_image_status,
 )
+from testing.services.worker_status import worker_sandbox_image_status
 
 logger = logging.getLogger("codepulse.analysis")
 
@@ -791,4 +792,4 @@ def sandbox_analyzer_status(spec: ExternalAnalyzerSpec) -> SandboxStatus:
         image = spec.image
     except UnsupportedFramework:
         return SandboxStatus(spec.name, False, "sandbox_misconfigured", "")
-    return sandbox_image_status(image, spec.name)
+    return worker_sandbox_image_status(spec.name, image)

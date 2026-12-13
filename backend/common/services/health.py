@@ -6,6 +6,8 @@ import redis
 from django.conf import settings
 from django.db import connection
 
+from testing.services.worker_status import worker_sandbox_status
+
 logger = logging.getLogger("codepulse.health")
 
 
@@ -42,9 +44,27 @@ def check_redis() -> dict[str, str]:
                 logger.debug("Fermeture du client Redis impossible: %s", type(exc).__name__)
 
 
+def check_sandbox() -> dict[str, str]:
+    if not settings.SANDBOX_ENABLED:
+        return {"status": "not_configured"}
+    python_status = worker_sandbox_status("pytest")
+    node_status = worker_sandbox_status("vitest")
+    if python_status.available and node_status.available:
+        return {"status": "ok"}
+    return {"status": "unavailable"}
+
+
 def readiness() -> dict[str, object]:
-    checks = {"database": check_database(), "redis": check_redis()}
-    ready = all(check["status"] == "ok" for check in checks.values())
+    checks = {
+        "database": check_database(),
+        "redis": check_redis(),
+        "sandbox": check_sandbox(),
+    }
+    ready = (
+        checks["database"]["status"] == "ok"
+        and checks["redis"]["status"] == "ok"
+        and checks["sandbox"]["status"] in {"ok", "not_configured"}
+    )
     return {
         "status": "ok" if ready else "degraded",
         "checks": checks,

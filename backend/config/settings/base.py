@@ -67,6 +67,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "common.middleware.RequestIDMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -367,6 +368,10 @@ GITLAB_CACHE_SECONDS = env_int("GITLAB_CACHE_SECONDS", 30)
 GITLAB_MAX_PAGES = env_int("GITLAB_MAX_PAGES", 5)
 GITLAB_PAGE_SIZE = env_int("GITLAB_PAGE_SIZE", 20)
 GITLAB_ENRICH_LIMIT = env_int("GITLAB_ENRICH_LIMIT", 10)
+
+# GitHub Actions : consultation des workflows des dépôts GitHub importés.
+GITHUB_ACTIONS_ENABLED = env_bool("GITHUB_ACTIONS_ENABLED", True)
+GITHUB_TOKEN = env_str("GITHUB_TOKEN", "")
 
 ASSISTANT_ENABLED = env_bool("ASSISTANT_ENABLED", False)
 ASSISTANT_PROVIDER = env_str("ASSISTANT_PROVIDER", "openai_compatible")

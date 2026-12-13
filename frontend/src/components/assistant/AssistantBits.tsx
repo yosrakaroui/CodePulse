@@ -14,7 +14,7 @@ export function AssistantStatusBadge({ status }: { status: AssistantStatus | und
   return (
     <StatusPill
       status={status.enabled ? "failed" : "anonymous"}
-      label={status.enabled ? "Configuration incomplète" : "Assistant désactivé"}
+      label={status.enabled ? "Configuration incomplète" : "À configurer"}
     />
   );
 }
@@ -46,7 +46,7 @@ export function AssistantStatusBanner({ status }: { status: AssistantStatus | un
         )}
         <div className="min-w-0">
           <div className="font-medium">
-            {status.enabled ? "Assistant activé mais non configuré" : "Assistant IA désactivé"}
+            {status.enabled ? "Assistant activé mais non configuré" : "Assistant IA à configurer"}
           </div>
           <p className="mt-0.5 text-muted-foreground">{status.message}</p>
           <p className="mt-2 text-muted-foreground">

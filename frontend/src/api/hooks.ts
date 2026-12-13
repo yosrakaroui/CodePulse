@@ -20,6 +20,10 @@ import {
   proposeFix,
 } from "./assistant";
 import {
+  getGitHubActionsStatus,
+  getGitHubWorkflowRun,
+  listGitHubDeployments,
+  listGitHubWorkflowRuns,
   getGitLabPipeline,
   getGitLabStatus,
   listGitLabDeployments,
@@ -328,6 +332,45 @@ export function useGitLabStatus() {
     queryKey: queryKeys.gitlabStatus,
     queryFn: getGitLabStatus,
     staleTime: 60_000,
+  });
+}
+
+export function useGitHubActionsStatus() {
+  return useQuery({
+    queryKey: queryKeys.githubActionsStatus,
+    queryFn: getGitHubActionsStatus,
+    staleTime: 60_000,
+  });
+}
+
+export function useGitHubWorkflowRuns(projectId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.githubWorkflowRuns(projectId ?? ""),
+    queryFn: () => listGitHubWorkflowRuns(projectId as string),
+    enabled: Boolean(projectId) && enabled,
+    staleTime: 30_000,
+  });
+}
+
+export function useGitHubDeployments(projectId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.githubDeployments(projectId ?? ""),
+    queryFn: () => listGitHubDeployments(projectId as string),
+    enabled: Boolean(projectId) && enabled,
+    staleTime: 30_000,
+  });
+}
+
+export function useGitHubWorkflowRun(
+  projectId: string | undefined,
+  runId: number | null,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: queryKeys.githubWorkflowRun(projectId ?? "", runId ?? -1),
+    queryFn: () => getGitHubWorkflowRun(projectId as string, runId as number),
+    enabled: Boolean(projectId) && runId !== null && enabled,
+    staleTime: 30_000,
   });
 }
 

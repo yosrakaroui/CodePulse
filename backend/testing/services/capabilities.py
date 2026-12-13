@@ -3,7 +3,7 @@ from __future__ import annotations
 from django.conf import settings
 
 from testing.services.frameworks import FRAMEWORKS, spec_for
-from testing.services.sandbox import sandbox_status
+from testing.services.worker_status import worker_sandbox_status
 
 DISCLAIMER = (
     "Les tests s'exécutent dans un conteneur Docker jetable, sans réseau ni accès au "
@@ -17,7 +17,7 @@ def framework_payload(name: str) -> dict:
     spec = spec_for(name)
     try:
         image = spec.image
-        status = sandbox_status(name)
+        status = worker_sandbox_status(name)
         available = status.available
         reason = status.reason
     except Exception:

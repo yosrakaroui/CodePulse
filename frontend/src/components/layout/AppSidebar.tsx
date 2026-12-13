@@ -21,7 +21,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useApiHealth, useAssistantStatus, useGitLabStatus } from "@/api/hooks";
+import { useApiHealth, useAssistantStatus, useGitHubActionsStatus } from "@/api/hooks";
 import { ProjectSwitcher } from "@/components/projects/ProjectSwitcher";
 import { ProjectImportDialog } from "@/components/projects/ProjectImportDialog";
 
@@ -50,25 +50,26 @@ export function AppSidebar() {
   const [open, setOpen] = useState(true);
   const [dismissed, setDismissed] = useState(false);
   const health = useApiHealth();
-  const gitlab = useGitLabStatus();
-  const gitlabOn = gitlab.data?.configured === true;
+  const githubActions = useGitHubActionsStatus();
+  const githubActionsOn = githubActions.data?.configured === true;
   const assistant = useAssistantStatus();
   const assistantOn = assistant.data?.configured === true;
 
   const healthUp = health.data?.status === "ok";
   const healthLabel = health.isLoading
     ? "Vérification…"
-    : healthUp
-      ? `API opérationnelle${health.data?.version ? ` · ${health.data.version}` : ""}`
-      : "API indisponible";
+    : health.isError
+      ? "API indisponible"
+      : healthUp
+        ? `API opérationnelle${health.data?.version ? ` · ${health.data.version}` : ""}`
+        : "Un service est indisponible";
   const healthDetail = health.isLoading
     ? "Interrogation de /api/health/ready/"
-    : healthUp
-      ? Object.entries(health.data?.checks ?? {})
-          .filter(([, value]) => value.status === "ok")
-          .map(([name]) => name)
-          .join(" · ")
-      : "Vérifiez le backend et VITE_API_URL";
+    : health.isError
+      ? "Vérifiez le backend et VITE_API_URL"
+      : Object.entries(health.data?.checks ?? {})
+          .map(([name, value]) => `${name} : ${value.status}`)
+          .join(" · ");
 
   return (
     <aside className="hidden w-[215px] shrink-0 flex-col border-r bg-sidebar lg:flex">
@@ -106,12 +107,23 @@ export function AppSidebar() {
           </div>
         )}
         {rest.map((r) => {
-          const gitlabItem = r.to === "/cicd" || r.to === "/deployments";
+          const githubActionsItem = r.to === "/cicd" || r.to === "/deployments";
           const assistantItem = r.to === "/assistant";
-          const badge = gitlabItem ? gitlab.data : assistantItem ? assistant.data : undefined;
-          const badgeOn = gitlabItem ? gitlabOn : assistantOn;
-          const badgeTitle = gitlabItem
-            ? gitlab.data?.message || "Intégration GitLab configurée"
+          const badge = githubActionsItem
+            ? githubActions.data
+            : assistantItem
+              ? assistant.data
+              : undefined;
+          const badgeOn = githubActionsItem ? githubActionsOn : assistantOn;
+          const badgeLabel = assistantItem
+            ? assistantOn
+              ? "On"
+              : "Setup"
+            : badgeOn
+              ? "On"
+              : "Off";
+          const badgeTitle = githubActionsItem
+            ? githubActions.data?.message || "GitHub Actions configuré"
             : assistant.data?.message || "Assistant IA configuré";
           return (
             <Link key={r.to} to={r.to} className={cn(item, path === r.to && active)}>
@@ -121,10 +133,14 @@ export function AppSidebar() {
                   title={badgeTitle}
                   className={cn(
                     "rounded-full px-1.5 py-px text-[10px]",
-                    badgeOn ? "bg-success/15 text-success" : "bg-muted text-muted-foreground",
+                    badgeOn
+                      ? "bg-success/15 text-success"
+                      : assistantItem
+                        ? "bg-warning/15 text-warning"
+                        : "bg-muted text-muted-foreground",
                   )}
                 >
-                  {badgeOn ? "On" : "Off"}
+                  {badgeLabel}
                 </span>
               )}
             </Link>
@@ -147,10 +163,10 @@ export function AppSidebar() {
                 title={assistant.data.message || "État réel de l'assistant"}
                 className={cn(
                   "ml-auto rounded-full px-1.5 py-px text-[9.5px]",
-                  assistantOn ? "bg-success/15 text-success" : "bg-muted text-muted-foreground",
+                  assistantOn ? "bg-success/15 text-success" : "bg-warning/15 text-warning",
                 )}
               >
-                {assistantOn ? "On" : "Off"}
+                {assistantOn ? "On" : "Setup"}
               </span>
             )}
           </div>
@@ -179,7 +195,11 @@ export function AppSidebar() {
               <span
                 className={cn(
                   "size-2 rounded-full",
-                  healthUp ? "bg-success" : health.isLoading ? "bg-warning" : "bg-critical",
+                  healthUp
+                    ? "bg-success"
+                    : health.isLoading || health.data
+                      ? "bg-warning"
+                      : "bg-critical",
                 )}
               />
               API

@@ -59,7 +59,7 @@ def test_pytest_pass_and_fail_counts(user, sandbox_env):
         ],
     )
 
-    assert status == TestRun.Status.COMPLETED
+    assert status == TestRun.Status.COMPLETED, run.output
     assert (run.total, run.passed, run.failed) == (2, 1, 1)
     assert run.exit_code == 1
     assert run.error_code == "tests_failed"

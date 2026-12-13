@@ -226,9 +226,13 @@ function SettingsPage() {
             sont enregistrées par projet et ne sont jamais simulées.
           </li>
           <li>
-            • CI/CD et déploiements : lecture seule via l'API GitLab ; désactivés tant que
-            GITLAB_ENABLED, GITLAB_URL et GITLAB_TOKEN ne sont pas configurés. Aucune exécution
-            simulée.
+            • CI/CD : historique GitHub Actions en lecture seule, sans déclenchement de workflows.
+            Les dépôts publics sont accessibles sans jeton ; pour un dépôt privé, configurez
+            GITHUB_TOKEN côté serveur avec les droits de lecture Actions.
+          </li>
+          <li>
+            • Déploiements : historique GitHub en lecture seule, filtrable par environnement. Aucun
+            déploiement n'est déclenché ni modifié depuis l'application.
           </li>
           <li>
             • Le code importé n'est jamais exécuté par Django ; seuls les tests utilisent une

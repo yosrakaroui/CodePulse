@@ -306,6 +306,7 @@ def _secret_values() -> list[str]:
         str(getattr(settings, "ASSISTANT_API_KEY", "") or ""),
         str(getattr(settings, "SECRET_KEY", "") or ""),
         str(getattr(settings, "GITLAB_TOKEN", "") or ""),
+        str(getattr(settings, "GITHUB_TOKEN", "") or ""),
         str(getattr(settings, "SONARQUBE_TOKEN", "") or ""),
         str(settings.DATABASES.get("default", {}).get("PASSWORD", "") or ""),
     ]

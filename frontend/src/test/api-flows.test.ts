@@ -11,8 +11,12 @@ import {
 } from "@/api/assistant";
 import { login, logout } from "@/api/auth";
 import {
+  getGitHubActionsStatus,
+  getGitHubWorkflowRun,
   getGitLabPipeline,
   getGitLabStatus,
+  listGitHubDeployments,
+  listGitHubWorkflowRuns,
   listGitLabDeployments,
   listGitLabEnvironments,
   listGitLabPipelines,
@@ -218,6 +222,31 @@ describe("GitLab integration", () => {
       gitlab_project_path: "group/project",
     });
     expect(project.gitlab_project_path).toBe("group/project");
+  });
+});
+
+describe("GitHub Actions integration", () => {
+  it("lit le statut, l'historique et les déploiements uniquement en GET", async () => {
+    rememberTokens({ access: "access-1" });
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(json({ enabled: true, configured: true, read_only: true, results: [] })),
+    );
+
+    const status = await getGitHubActionsStatus();
+    await listGitHubWorkflowRuns("p1");
+    await getGitHubWorkflowRun("p1", 123);
+    await listGitHubDeployments("p1");
+
+    expect(status.configured).toBe(true);
+    expect(call(0).url).toBe("http://localhost:8000/api/integrations/github-actions/status/");
+    expect(call(1).url).toBe("http://localhost:8000/api/projects/p1/github-actions/workflows/");
+    expect(call(2).url).toBe("http://localhost:8000/api/projects/p1/github-actions/workflows/123/");
+    expect(call(3).url).toBe("http://localhost:8000/api/projects/p1/github-actions/deployments/");
+    for (const index of [0, 1, 2, 3]) {
+      const request = call(index);
+      expect(request.init.method).toBe("GET");
+      expect(new Headers(request.init.headers).get("authorization")).toBe("Bearer access-1");
+    }
   });
 });
 
