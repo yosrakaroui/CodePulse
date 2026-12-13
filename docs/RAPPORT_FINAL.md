@@ -26,7 +26,7 @@ Branche : `feat/full-activation`
 | Tests frontend | 36 réussis |
 | Lint frontend et build | Réussis |
 | Intégrations sandbox réelles | 13 réussies, 1 ignorée (image Sonar facultative absente) |
-| CI GitHub Actions, run [49109670690](https://github.com/yosrakaroui/CodePulse/actions/runs/49109670690) | 9 jobs réussis |
+| CI GitHub Actions, run [49110579987](https://github.com/yosrakaroui/CodePulse/actions/runs/49110579987), commit `7180c6d` | 9 jobs réussis |
 | Configuration Compose locale et production-like | `config -q` réussi |
 | Conteneurs locaux | Backend, worker, frontend, PostgreSQL et Redis sains |
 | API `/api/health/ready/` | PostgreSQL, Redis et sandbox : `ok` |
