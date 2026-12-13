@@ -41,6 +41,17 @@ ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
 APP_VERSION = env_str("APP_VERSION", "0.1.0")
 ENABLE_API_DOCS = env_bool("ENABLE_API_DOCS", False)
+GOOGLE_OAUTH_CLIENT_ID = env_str("GOOGLE_OAUTH_CLIENT_ID")
+GOOGLE_OAUTH_CLIENT_SECRET = env_str("GOOGLE_OAUTH_CLIENT_SECRET")
+GITHUB_OAUTH_CLIENT_ID = env_str("GITHUB_OAUTH_CLIENT_ID")
+GITHUB_OAUTH_CLIENT_SECRET = env_str("GITHUB_OAUTH_CLIENT_SECRET")
+OAUTH_REDIRECT_BASE_URL = (env_str("OAUTH_REDIRECT_BASE_URL") or "http://localhost:8001").rstrip(
+    "/"
+)
+FRONTEND_URL = (env_str("FRONTEND_URL") or "http://localhost:5174").rstrip("/")
+GITHUB_TOKEN_ENCRYPTION_KEY = env_str("GITHUB_TOKEN_ENCRYPTION_KEY")
+OAUTH_HTTP_TIMEOUT_SECONDS = env_int("OAUTH_HTTP_TIMEOUT_SECONDS", 10)
+OAUTH_COOKIE_SECURE = env_bool("OAUTH_COOKIE_SECURE", not DEBUG)
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -175,6 +186,8 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "auth_login": env_str("THROTTLE_AUTH_LOGIN", "10/min"),
         "auth_register": env_str("THROTTLE_AUTH_REGISTER", "5/hour"),
+        "oauth": env_str("THROTTLE_OAUTH", "20/hour"),
+        "github_repo_list": env_str("THROTTLE_GITHUB_REPO_LIST", "120/hour"),
         "project_import": env_str("THROTTLE_PROJECT_IMPORT", "30/hour"),
         "analysis_run": env_str("THROTTLE_ANALYSIS_RUN", "60/hour"),
         "test_run": env_str("THROTTLE_TEST_RUN", "20/hour"),
@@ -214,7 +227,7 @@ SPECTACULAR_SETTINGS = {
 CORS_ALLOWED_ORIGINS = env_list(
     "CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:8080"
 )
-CORS_ALLOW_CREDENTIALS = False
+CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_HEADERS = [
     "accept",
     "authorization",
@@ -298,13 +311,17 @@ LOGGING = {
 
 # Limites des imports de projets (appliquées de nouveau par les services).
 MAX_ZIP_UPLOAD_BYTES = env_int("MAX_ZIP_UPLOAD_BYTES", 10 * 1024 * 1024)
-MAX_ZIP_UNCOMPRESSED_BYTES = env_int("MAX_ZIP_UNCOMPRESSED_BYTES", 50 * 1024 * 1024)
-MAX_ZIP_FILES = env_int("MAX_ZIP_FILES", 1000)
+MAX_ZIP_UNCOMPRESSED_BYTES = env_int("MAX_ZIP_UNCOMPRESSED_BYTES", 20 * 1024 * 1024)
+MAX_ZIP_FILES = env_int("MAX_ZIP_FILES", 2000)
 MAX_ZIP_COMPRESSION_RATIO = env_int("MAX_ZIP_COMPRESSION_RATIO", 100)
 MAX_PROJECT_FILE_BYTES = env_int("MAX_PROJECT_FILE_BYTES", 2 * 1024 * 1024)
 GIT_CLONE_TIMEOUT_SECONDS = env_int("GIT_CLONE_TIMEOUT_SECONDS", 60)
 GIT_CLONE_MAX_BYTES = env_int("GIT_CLONE_MAX_BYTES", 50 * 1024 * 1024)
 GIT_MAX_FILES = env_int("GIT_MAX_FILES", 1000)
+MAX_SOURCE_FILES = env_int("MAX_SOURCE_FILES", 2000)
+MAX_SOURCE_BYTES = env_int("MAX_SOURCE_BYTES", 20 * 1024 * 1024)
+GITHUB_ARCHIVE_MAX_BYTES = env_int("GITHUB_ARCHIVE_MAX_BYTES", 25 * 1024 * 1024)
+GITHUB_IMPORT_TIMEOUT_SECONDS = env_int("GITHUB_IMPORT_TIMEOUT_SECONDS", 30)
 GIT_DNS_TIMEOUT_SECONDS = env_int("GIT_DNS_TIMEOUT_SECONDS", 3)
 
 # Analyse statique (phase 3). Les analyseurs internes n'exécutent jamais le code du projet.

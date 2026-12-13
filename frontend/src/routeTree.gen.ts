@@ -20,6 +20,7 @@ import { Route as AuthenticatedDeploymentsRouteImport } from './routes/_authenti
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedTestingRouteImport } from './routes/_authenticated/testing'
+import { Route as OauthCallbackRouteImport } from './routes/oauth.callback'
 import { Route as AuthenticatedAnalysisArchitectureRouteImport } from './routes/_authenticated/analysis.architecture'
 import { Route as AuthenticatedAnalysisRedundancyRouteImport } from './routes/_authenticated/analysis.redundancy'
 import { Route as AuthenticatedAnalysisSecurityRouteImport } from './routes/_authenticated/analysis.security'
@@ -80,6 +81,11 @@ const AuthenticatedTestingRoute = AuthenticatedTestingRouteImport.update({
   path: '/testing',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const OauthCallbackRoute = OauthCallbackRouteImport.update({
+  id: '/oauth/callback',
+  path: '/oauth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedAnalysisArchitectureRoute =
   AuthenticatedAnalysisArchitectureRouteImport.update({
     id: '/analysis/architecture',
@@ -116,6 +122,7 @@ export interface FileRoutesByFullPath {
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/testing': typeof AuthenticatedTestingRoute
+  '/oauth/callback': typeof OauthCallbackRoute
   '/analysis/architecture': typeof AuthenticatedAnalysisArchitectureRoute
   '/analysis/redundancy': typeof AuthenticatedAnalysisRedundancyRoute
   '/analysis/security': typeof AuthenticatedAnalysisSecurityRoute
@@ -131,6 +138,7 @@ export interface FileRoutesByTo {
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/testing': typeof AuthenticatedTestingRoute
+  '/oauth/callback': typeof OauthCallbackRoute
   '/': typeof AuthenticatedIndexRoute
   '/analysis/architecture': typeof AuthenticatedAnalysisArchitectureRoute
   '/analysis/redundancy': typeof AuthenticatedAnalysisRedundancyRoute
@@ -149,6 +157,7 @@ export interface FileRoutesById {
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/testing': typeof AuthenticatedTestingRoute
+  '/oauth/callback': typeof OauthCallbackRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/analysis/architecture': typeof AuthenticatedAnalysisArchitectureRoute
   '/_authenticated/analysis/redundancy': typeof AuthenticatedAnalysisRedundancyRoute
@@ -168,6 +177,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/settings'
     | '/testing'
+    | '/oauth/callback'
     | '/analysis/architecture'
     | '/analysis/redundancy'
     | '/analysis/security'
@@ -183,6 +193,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/settings'
     | '/testing'
+    | '/oauth/callback'
     | '/'
     | '/analysis/architecture'
     | '/analysis/redundancy'
@@ -200,6 +211,7 @@ export interface FileRouteTypes {
     | '/_authenticated/reports'
     | '/_authenticated/settings'
     | '/_authenticated/testing'
+    | '/oauth/callback'
     | '/_authenticated/'
     | '/_authenticated/analysis/architecture'
     | '/_authenticated/analysis/redundancy'
@@ -212,6 +224,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
+  OauthCallbackRoute: typeof OauthCallbackRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -293,6 +306,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTestingRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/oauth/callback': {
+      id: '/oauth/callback'
+      path: '/oauth/callback'
+      fullPath: '/oauth/callback'
+      preLoaderRoute: typeof OauthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/analysis/architecture': {
       id: '/_authenticated/analysis/architecture'
       path: '/analysis/architecture'
@@ -361,6 +381,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
+  OauthCallbackRoute: OauthCallbackRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

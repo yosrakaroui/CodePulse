@@ -18,6 +18,8 @@ class ProjectSerializer(serializers.ModelSerializer):
             "description",
             "source_type",
             "source_url",
+            "source_ref",
+            "source_repository",
             "import_status",
             "import_error",
             "sonarqube_project_key",
@@ -31,6 +33,8 @@ class ProjectSerializer(serializers.ModelSerializer):
             "id",
             "source_type",
             "source_url",
+            "source_ref",
+            "source_repository",
             "import_status",
             "import_error",
             "files_count",
@@ -90,3 +94,20 @@ class GitImportSerializer(serializers.Serializer):
             return validate_git_url(value)
         except ProjectImportError as exc:
             raise serializers.ValidationError(str(exc)) from exc
+
+
+class GitHubImportSerializer(serializers.Serializer):
+    url = serializers.CharField(max_length=300)
+    ref = serializers.CharField(required=False, allow_blank=True, max_length=255)
+    name = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    description = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+
+    def validate(self, attrs):
+        from projects.services.github_import import parse_github_url, validate_ref
+
+        try:
+            parse_github_url(attrs["url"])
+            attrs["ref"] = validate_ref(attrs.get("ref", ""))
+        except ProjectImportError as exc:
+            raise serializers.ValidationError({"url": str(exc)}) from exc
+        return attrs

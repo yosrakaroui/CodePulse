@@ -35,6 +35,8 @@ import { listFindings, setFindingFavorite, type FindingFilters } from "./finding
 import {
   getProjectFile,
   importGit,
+  importGitHub,
+  reimportGitHub,
   importZip,
   isProjectImporting,
   listProjectFiles,
@@ -262,6 +264,30 @@ export function useImportGit() {
     onSuccess: (project) => {
       setSelectedProjectId(project.id);
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects });
+    },
+  });
+}
+
+export function useImportGitHub() {
+  const queryClient = useQueryClient();
+  const setSelectedProjectId = useProjectStore((state) => state.setSelectedProjectId);
+  return useMutation({
+    mutationFn: importGitHub,
+    onSuccess: (project) => {
+      setSelectedProjectId(project.id);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects });
+    },
+  });
+}
+
+export function useReimportGitHub() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ projectId, ref }: { projectId: string; ref?: string }) =>
+      reimportGitHub(projectId, ref),
+    onSuccess: (project) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projectFiles(project.id) });
     },
   });
 }

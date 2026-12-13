@@ -32,6 +32,8 @@ SECURE_SSL_REDIRECT = False
 REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {  # noqa: F405
     "auth_login": "1000/min",
     "auth_register": "1000/min",
+    "oauth": "1000/hour",
+    "github_repo_list": "10000/hour",
     "project_import": "1000/hour",
     "analysis_run": "1000/hour",
     "test_run": "1000/hour",

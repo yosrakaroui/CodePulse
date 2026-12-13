@@ -17,6 +17,7 @@ class Project(models.Model):
         MANUAL = "manual", "Manuel"
         ZIP = "zip", "Archive ZIP"
         GIT = "git", "Dépôt Git"
+        GITHUB = "github", "GitHub"
 
     class ImportStatus(models.TextChoices):
         PENDING = "pending", "En attente"
@@ -44,6 +45,12 @@ class Project(models.Model):
         blank=True,
         default="",
         verbose_name="URL source assainie",
+    )
+    source_ref = models.CharField(
+        max_length=255, blank=True, default="", verbose_name="branche source"
+    )
+    source_repository = models.CharField(
+        max_length=300, blank=True, default="", verbose_name="dépôt GitHub"
     )
     import_status = models.CharField(
         max_length=10,

@@ -22,6 +22,27 @@ export async function login(email: string, password: string): Promise<User> {
   return response.user;
 }
 
+export async function exchangeOAuthCode(code: string): Promise<User> {
+  const response = await request<LoginResponse>("/auth/oauth/exchange/", {
+    method: "POST",
+    auth: false,
+    body: { code },
+  });
+  rememberTokens({ access: response.access, refresh: response.refresh });
+  setSessionUser(response.user);
+  return response.user;
+}
+
+export interface OAuthProviders {
+  google: boolean;
+  github: boolean;
+  github_private_access: boolean;
+}
+
+export function getOAuthProviders(): Promise<OAuthProviders> {
+  return request<OAuthProviders>("/auth/providers/", { auth: false });
+}
+
 export async function register(
   displayName: string,
   email: string,

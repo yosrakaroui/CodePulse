@@ -1,5 +1,6 @@
 import uuid
 
+from django.conf import settings
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.db import models
 from django.utils import timezone
@@ -58,3 +59,59 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def __str__(self) -> str:
         return self.email
+
+
+class OAuthIdentity(models.Model):
+    class Provider(models.TextChoices):
+        GOOGLE = "google", "Google"
+        GITHUB = "github", "GitHub"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="oauth_identities"
+    )
+    provider = models.CharField(max_length=16, choices=Provider.choices)
+    provider_user_id = models.CharField(max_length=255)
+    provider_login = models.CharField(max_length=255, blank=True)
+    email_verified = models.BooleanField(default=False)
+    encrypted_access_token = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider", "provider_user_id"], name="oauth_provider_subject_uniq"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.provider}:{self.provider_user_id}"
+
+
+class OAuthTransaction(models.Model):
+    provider = models.CharField(max_length=16, choices=OAuthIdentity.Provider.choices)
+    intent = models.CharField(max_length=16, default="login")
+    state_hash = models.CharField(max_length=64, unique=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE
+    )
+    code_verifier = models.CharField(max_length=128, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["provider", "created_at"], name="oauth_tx_provider_date_idx")
+        ]
+
+    def __str__(self) -> str:
+        return f"OAuth {self.provider} ({self.created_at.isoformat()})"
+
+
+class OAuthLoginGrant(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    code_hash = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        return f"OAuth login grant for {self.user_id}"

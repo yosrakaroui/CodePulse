@@ -1179,6 +1179,10 @@ export interface components {
       readonly source_type: components["schemas"]["SourceTypeEnum"];
       /** URL source assainie */
       readonly source_url: string;
+      /** Branche du dépôt source */
+      readonly source_ref: string;
+      /** Dépôt GitHub propriétaire/nom */
+      readonly source_repository: string;
       /** État de l'import */
       readonly import_status: components["schemas"]["ImportStatusEnum"];
       /** Erreur d'import */
@@ -1524,7 +1528,7 @@ export interface components {
      *     * `git` - Dépôt Git
      * @enum {string}
      */
-    SourceTypeEnum: "manual" | "zip" | "git";
+    SourceTypeEnum: "manual" | "zip" | "git" | "github";
     TestCapabilities: {
       enabled: boolean;
       available: boolean;
