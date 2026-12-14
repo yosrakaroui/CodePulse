@@ -1,0 +1,83 @@
+# Journal de déploiement AWS — CodePulse
+
+> Ne jamais inscrire de clé, jeton, mot de passe, contenu de `.env`, clé privée ou sortie contenant des identifiants temporaires dans ce journal.
+
+## État actuel
+
+- Date de préparation : 14 décembre 2026.
+- Cible : AWS Learner Lab, région `us-east-1`, démonstrations seulement.
+- Budget connu : 50 USD pour le lab ; la capture partagée indiquait 1,80 USD consommé. Le suivi du lab peut avoir 8 à 12 heures de retard.
+- Version actuellement en ligne : ancien commit `a31051e` de `feature-y`. Le redéploiement de la version OAuth est en attente de validation des phases A et B.
+- Domaine : aucun domaine utilisable pour cette démonstration.
+- Sandbox CodePulse : désactivée au premier déploiement.
+- Ressources AWS : phases 1 à 3 créées et vérifiées ; l’application répond sur l’IP élastique.
+
+## Phase 1 — Infrastructure
+
+### Préparation locale
+
+- Installé Terraform avec `winget install --id Hashicorp.Terraform --exact --silent --accept-package-agreements --accept-source-agreements` (Terraform 1.17.3).
+- Installé AWS CLI avec `winget install --id Amazon.AWSCLI --exact --silent --accept-package-agreements --accept-source-agreements` (AWS CLI 2.43.7).
+- Ajouté des règles `.gitignore` pour `.terraform/`, les fichiers d’état, les variables locales et les plans Terraform.
+- Créé `infra/aws-demo/` : configuration pour Ubuntu 24.04, EC2 `t3.medium`, volume chiffré gp3 de 30 GiB, groupe de sécurité (HTTP 80 public, SSH 22 limité à un IPv4 `/32`) et IP élastique.
+- L’instance n’attache pas `LabInstanceProfile` : cette application n’a pas besoin d’appeler d’autres services AWS depuis l’EC2, et le moindre privilège évite de donner au serveur des accès AWS superflus.
+- Ajouté `configure-lab-credentials.ps1`, qui recueille les identifiants temporaires en saisie masquée et les enregistre dans le profil AWS CLI local `codepulse-lab`. Aucune valeur d’identifiant n’a été reçue ou journalisée par cette session.
+- Le CIDR SSH `/32` de cette machine a été écrit dans `terraform.tfvars`, fichier local ignoré par Git.
+- Le script de démarrage installe Docker, le plugin Compose et Git. Il ne lit aucun secret.
+- `terraform init` a téléchargé le fournisseur AWS `hashicorp/aws` v5.100.0 et a réussi.
+- `terraform validate` et `terraform fmt -check` ont réussi.
+- Le profil AWS local a été vérifié par STS sans afficher l’identifiant du compte.
+- `terraform plan` a prévu 3 créations, 0 modification et 0 suppression. `terraform apply` a réussi : une EC2, un groupe de sécurité et une IP élastique ont été créés.
+- Le démarrage cloud-init est terminé. Sur l’instance, Docker 29.1.3 est actif, Docker Compose 2.40.3 et Git 2.43.0 sont installés.
+
+### Restrictions et points à contrôler
+
+- Learner Lab limite fortement IAM ; `iam:GetRole` sur le rôle de session a répondu `AccessDenied`.
+- La console EC2 propose `LabInstanceProfile`, mais la configuration ne l’attache pas : aucun accès AWS depuis l’instance n’est requis.
+- L’instance est joignable par SSH depuis l’IP autorisée ; `cloud-init` et Docker ont été vérifiés.
+- Le profil AWS local contient des identifiants temporaires. Ils expireront et devront être renouvelés depuis AWS Details avant les prochaines commandes AWS.
+
+## Phase 2 — Configuration de production
+
+- Réécrit `docker-compose.prod.yml` pour utiliser Nginx comme entrée publique unique sur le port 80, router `/api/` vers Django et les autres chemins vers le frontend.
+- Le backend, le frontend, PostgreSQL et Redis n’ont pas de ports publiés dans la configuration fusionnée.
+- La configuration de production enlève au worker le montage Docker et le groupe root, et garde `SANDBOX_ENABLED=false`.
+- Le frontend reçoit `VITE_API_URL` au build sous forme d’URL absolue `http://<IP>/api`, conformément à son client HTTP.
+- Django production garde `DEBUG=false`, désactive la redirection HTTPS/HSTS pour cette démo HTTP, et permet de rendre configurables les drapeaux Secure des cookies. En HTTP, `.env` devra les fixer à `false`.
+- Ajouté les instructions de paramètres de démo HTTP à `.env.example` sans toucher au `.env` réel.
+- Vérification : `docker compose ... config -q` réussie. La configuration résolue publie uniquement le port 80 du proxy ; aucun port backend/frontend/db/redis, aucun montage Docker dans le worker.
+- Recherche dans le code : pas de flux ni réglages OAuth GitHub/Google trouvés dans ce checkout. Ne pas promettre OAuth en production sans implémentation et vérification séparées.
+- Aucun nouveau service AWS n’a été créé ; aucun commit n’a été fait.
+- `git diff --check` ne signale pas d’erreur d’espacement. La configuration Compose fusionnée est valide sous Docker Compose v2.40 ; aucune suite de tests applicatifs n’a été lancée dans cette phase.
+- L’IP SSH `/32` a été enregistrée dans le fichier Terraform local ignoré par Git.
+- L’IP élastique et le volume EBS peuvent continuer à coûter même lorsque l’instance est arrêtée. L’instance elle-même est stoppée à la fin de session du lab et redémarrée à la session suivante.
+
+## Erreurs rencontrées
+
+- `terraform` n’était pas reconnu dans le processus PowerShell déjà ouvert après son installation : le chemin d’installation Winget est utilisé explicitement dans cette session. Un nouveau terminal devrait prendre le PATH mis à jour.
+- AWS CLI a été installé pour l’utilisateur, mais son dossier n’est pas encore dans le PATH du processus PowerShell déjà ouvert ; l’exécutable utilisateur se trouve sous `%LOCALAPPDATA%\Programs\Amazon\AWSCLIV2\aws.exe`.
+- Le premier profil temporaire échouait car son jeton de session était incomplet. Il a été remplacé et l’identité AWS a ensuite été vérifiée avec succès ; aucune valeur de credential n’a été journalisée.
+- Terraform a rejeté une apostrophe dans une description de règle Security Group. La description a été reformulée et le plan a ensuite réussi.
+- La lecture IAM `GetRole` est refusée par les restrictions du Learner Lab ; aucune tentative de modification IAM n’a été faite.
+
+## Phase 3 — Premier déploiement de démonstration
+
+- Transféré l’archive du commit local `a31051e` et les changements locaux nécessaires, sans inclure `.env`, clés SSH, identifiants AWS, état Terraform, variables Terraform ni fichiers de plan.
+- Répertoire actif sur l’EC2 : `/home/ubuntu/codepulse-demo-a31051e-r1`.
+- Généré le `.env` directement sur l’instance avec des secrets aléatoires ; aucune valeur n’a été affichée ou copiée dans ce journal.
+- Construit et démarré les services avec `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`.
+- Vérification finale : backend, base PostgreSQL, frontend, proxy Nginx, Redis et worker Celery sont `running` et `healthy`.
+- Vérification HTTP depuis l’extérieur : `/_health` et `/login` répondent tous deux avec le code 200 sur l’IP élastique `18.233.49.99`.
+- HTTPS et domaine ne sont pas configurés. Les cookies Secure et la redirection HTTPS sont désactivés pour cette démo HTTP ; ne pas utiliser de mots de passe réemployés et arrêter l’instance hors démonstration.
+- `SANDBOX_ENABLED=false`. OAuth Google/GitHub n’a pas été validé. Les rapports et l’analyse statique restent à vérifier dans le navigateur ; une réponse HTTP 200 confirme uniquement que les routes web sont accessibles.
+- L’assistant IA nécessite une configuration de fournisseur valide côté serveur ; il n’est pas déclaré fonctionnel par ce déploiement.
+- Les workflows CI n’ont pas été modifiés. Aucun changement n’a été poussé vers GitHub.
+
+## Phase A — Préparation de la branche de déploiement
+
+- Audit en lecture seule : `a31051e` est sur `feature-y`; `66e85a6` est inclus dans `feat/oauth-github-import`, dont la pointe distante est `887097a`.
+- La page de connexion de `887097a` contient email/mot de passe et des boutons Google/GitHub conditionnels ; aucune mention GitLab, Facebook ou « Soon » dans ses composants. Les modèles `OAuthIdentity`, `OAuthTransaction`, `OAuthLoginGrant` et la migration `0002_oauth_identity_transaction_grant.py` sont présents.
+- Les exécutions GitHub Actions du commit exact `887097a` pour `push` et `pull_request` sont réussies (run 49163903408 et run 49165373836).
+- Créé le worktree local `../CodePulse-deploy-aws-demo`, branche `deploy/aws-demo` depuis `feat/oauth-github-import`. La copie `feature-y` et ses changements locaux restent intacts.
+- Porté les protections Terraform de `.gitignore`, le réglage des cookies Secure configurable pour HTTP de démonstration, et le proxy Nginx de phase 2 en conservant les migrations, `collectstatic`, et le runtime worker déjà présents dans la branche OAuth.
+- Cette branche n’est pas encore commitée ni poussée ; elle n’est pas encore déployée. L’instance continue de servir l’ancienne version.

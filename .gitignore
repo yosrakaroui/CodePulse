@@ -43,3 +43,12 @@ Thumbs.db
 *.pem
 *.key
 reports-local/
+
+# Terraform local state and credentials
+.terraform/
+*.tfstate*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.log
+crash.*.log
