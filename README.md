@@ -1,138 +1,281 @@
 # CodePulse AI
 
-**CodePulse aide les équipes à repérer et examiner les risques de sécurité et de maintenabilité dans un projet logiciel.**
+CodePulse AI est une plateforme web qui aide à examiner la sécurité et la maintenabilité d’un dépôt logiciel. Elle réunit l’import de code, l’analyse statique, la consultation des résultats, les rapports, un assistant IA et la lecture de l’historique GitHub Actions.
 
-La plateforme rassemble dans un même espace l’import du code, l’analyse statique, l’examen des résultats, l’exécution isolée de tests, l’assistance IA et la consultation de l’historique CI GitHub Actions. L’objectif est de rendre les signaux techniques plus faciles à comprendre et à prioriser.
+Le dépôt met aussi en pratique une chaîne CI/CD : GitHub Actions vérifie le code à chaque push et pull request; un workflow distinct peut déployer un commit validé sur une instance AWS EC2 de démonstration.
 
-> Les captures ci-dessous montrent une démonstration réelle de l’application. Les nombres affichés sont ceux de cette démonstration et peuvent varier selon le projet analysé.
+> Les résultats d’analyse sont des signaux à examiner. Ils ne constituent pas une preuve automatique de vulnérabilité et l’absence d’alerte ne garantit pas l’absence de problème.
 
-## Ce que CodePulse apporte
+## Table des matières
 
-- **Une vue d’ensemble** : retrouver le projet, les résultats récents et les modules disponibles au même endroit.
-- **Une analyse guidée** : importer un projet, choisir les analyseurs et suivre leur exécution.
-- **Des résultats exploitables** : consulter le niveau de sévérité, le fichier concerné, l’extrait masqué si nécessaire et une recommandation de vérification.
-- **Un environnement plus sûr pour les outils** : les analyseurs et tests concernés s’exécutent dans des conteneurs Docker isolés, sans réseau et avec des restrictions de sécurité.
-- **Un partage facilité** : exporter les rapports et consulter l’historique des analyses.
+- [Fonctionnalités](#fonctionnalités)
+- [Architecture](#architecture)
+- [Technologies](#technologies)
+- [Démarrer en local](#démarrer-en-local)
+- [Analyse et limites des résultats](#analyse-et-limites-des-résultats)
+- [CI avec GitHub Actions](#ci-avec-github-actions)
+- [CD vers AWS EC2](#cd-vers-aws-ec2)
+- [Infrastructure AWS et adresse IP élastique](#infrastructure-aws-et-adresse-ip-élastique)
+- [Configuration et secrets](#configuration-et-secrets)
+- [Captures et preuves de démonstration](#captures-et-preuves-de-démonstration)
+- [Limites connues](#limites-connues)
 
-Les résultats sont des **indicateurs à vérifier par une personne**. Ils ne confirment pas automatiquement une vulnérabilité et une analyse sans résultat ne garantit pas l’absence de problème.
+## Fonctionnalités
 
-## Parcours de démonstration
+- Import d’un dépôt public depuis une URL Git ou GitHub, ou d’une archive ZIP.
+- Exploration en lecture seule des fichiers importés.
+- Analyses statiques de secrets potentiels, de motifs risqués en Python et JavaScript/TypeScript, ainsi que de complexité et maintenabilité avec Radon.
+- Consultation des résultats par catégorie, recherche, filtres, sévérité et favoris.
+- Historique des analyses et génération de rapports JSON, HTML et PDF.
+- Exécution asynchrone des tâches d’analyse avec Celery et Redis.
+- Assistant IA configuré côté serveur, qui reçoit le contexte borné du projet et affiche les réponses comme texte non fiable.
+- Consultation en lecture seule des exécutions GitHub Actions et des déploiements.
+- Workflow CI qui teste le backend et le frontend, audite les dépendances, vérifie les images Docker et exécute les tests d’intégration de sandbox.
+- Workflow CD qui déploie sur l’instance AWS de démonstration après réussite de la CI du commit concerné.
 
-### 1. Démarrer avec un espace vide
+Les résultats affichés par les captures sont des instantanés de démonstration; les nombres changent selon le dépôt et l’exécution. L’analyse de l’application ne lance pas le code du dépôt importé. Les tests du dépôt importé sont une fonction séparée, qui dépend de la sandbox et de la compatibilité du projet.
 
-Le tableau de bord présente les deux façons de commencer : importer une archive ZIP ou un dépôt Git.
+## Architecture
 
-<img src="docs/screenshots/demo-01-dashboard-empty.png" alt="Tableau de bord sans projet avec les options d'import" width="1000">
+```mermaid
+flowchart LR
+    Dev[Développeuse] -->|push ou pull request| GitHub[GitHub]
+    GitHub --> CI[GitHub Actions : CI]
+    CI -->|CI réussie pour le commit| CD[GitHub Actions : CD]
+    CD -->|SSH avec clé dédiée| EC2[EC2 Ubuntu 24.04<br/>18.233.49.99]
+    Browser[Navigateur] -->|HTTP :80| Nginx[Nginx reverse proxy]
+    Nginx --> Frontend[Frontend React / TypeScript]
+    Nginx --> API[Django REST Framework<br/>Gunicorn]
+    API --> DB[(PostgreSQL)]
+    API --> Redis[(Redis)]
+    Worker[Celery worker] --> Redis
+    Worker --> DB
+    API -. appels IA configurés .-> Provider[Fournisseur compatible OpenAI]
+```
 
-### 2. Importer le code
+En développement, Docker Compose démarre les services backend, frontend, PostgreSQL, Redis et worker. En production, le fichier Compose additionnel ajoute Nginx comme point d’entrée public et retire les ports publics des autres services. Les images Docker sont construites sur l’EC2 lors du déploiement; GitHub Actions ne les publie pas dans un registre.
 
-Une archive ZIP peut être importée depuis l’interface, avec une limite affichée de 10 Mo. Le code importé est conservé côté backend pour l’analyse.
+### Technologies
 
-<img src="docs/screenshots/demo-02-import-zip.png" alt="Fenêtre d'import d'une archive ZIP" width="1000">
+| Élément | Technologie | Rôle dans le projet |
+|---|---|---|
+| Interface web | React, TypeScript, Vite/TanStack Start | Tableau de bord et modules utilisateur |
+| API | Django 6, Django REST Framework, Gunicorn | Authentification, projets, analyses, résultats et rapports |
+| Données | PostgreSQL | Persistance des comptes, projets, analyses et findings |
+| Tâches asynchrones | Celery et Redis | Exécution des imports et analyses en arrière-plan |
+| Conteneurs | Docker et Docker Compose | Environnements reproductibles en développement et en production |
+| Analyse | Radon, detect-secrets, contrôles AST et heuristiques | Signaux de maintenabilité, secrets potentiels et motifs risqués |
+| Vérification de code | Ruff, pytest, Vitest, ESLint | Style et tests backend/frontend |
+| CI/CD | GitHub Actions | Validation continue et déploiement contrôlé |
+| Infrastructure de démonstration | AWS EC2, Terraform, Elastic IP | Hébergement public temporaire de la démonstration |
 
-L’onglet GitHub permet de retrouver ses dépôts après connexion ou d’importer un dépôt public par URL.
+## Démarrer en local
 
-<img src="docs/screenshots/demo-03-import-github.png" alt="Options d'import depuis GitHub ou par URL" width="1000">
+Prérequis : Docker Desktop avec Docker Compose, Git et une copie du dépôt.
 
-Le formulaire Git permet de préciser une URL de dépôt. La capture indique une limite de 2 000 fichiers et 20 Mo de sources analysables.
+Dans PowerShell, à la racine du dépôt :
 
-<img src="docs/screenshots/demo-04-import-git-url.png" alt="Formulaire d'import d'un dépôt Git" width="1000">
+```powershell
+Copy-Item .env.example .env
+```
 
-### 3. Comprendre l’état du projet
+Éditez `.env` localement et remplacez les valeurs `CHANGE_ME` requises. Ne partagez pas ce fichier et ne le commitez pas. Puis démarrez l’application :
 
-Après import et analyse, le tableau de bord rassemble les indicateurs principaux. Dans cette capture : **419 fichiers**, **177 résultats**, dont **100 classés Critique ou Élevé**, et une couverture d’analyse de **1 projet sur 4**.
+```powershell
+docker compose up -d --build
+docker compose ps
+```
 
-<img src="docs/screenshots/demo-05-dashboard-project.png" alt="Tableau de bord d'un projet analysé" width="1000">
+- Interface : [http://localhost:5174](http://localhost:5174)
+- API : [http://localhost:8001/api](http://localhost:8001/api)
+- Contrôle de disponibilité : [http://localhost:8001/api/health/ready/](http://localhost:8001/api/health/ready/)
 
-Ces chiffres décrivent uniquement l’état de ce projet et de cette exécution. La tuile de couverture des tests est vide, et la tuile CI/CD du tableau de bord affiche « Disabled » dans cette capture.
+Pour consulter les journaux ou arrêter les conteneurs :
 
-### 4. Choisir les contrôles à lancer
+```powershell
+docker compose logs -f --tail=200
+docker compose down
+```
 
-L’utilisateur peut sélectionner les analyseurs disponibles pour le projet. L’interface explique le rôle de chaque contrôle avant le lancement.
+`docker compose down` conserve les volumes de données. N’ajoutez pas `-v` sauf si vous voulez explicitement supprimer les données locales.
 
-<img src="docs/screenshots/demo-06-analysis-select.png" alt="Sélection des analyseurs disponibles" width="1000">
+Le Compose de développement active la sandbox et monte le socket Docker dans le worker pour les exécutions locales. Ce montage donne des privilèges importants à ce service; le profil de production le retire et désactive la sandbox.
 
-La liste comprend notamment la détection de secrets, les heuristiques Python et JavaScript/TypeScript, Radon, Semgrep et ESLint. Les outils Semgrep et ESLint s’exécutent dans la sandbox Docker selon la configuration indiquée par l’application.
+## Analyse et limites des résultats
 
-<img src="docs/screenshots/demo-07-analysis-analyzers.png" alt="Détail des analyseurs de complexité et de qualité" width="1000">
+La démonstration AWS a importé le dépôt public `yosrakaroui/CodePulse` sur sa branche `feature-y`. Les captures montrent une analyse de **435 fichiers** et **192 résultats**; ces valeurs décrivent cette exécution uniquement.
 
-### 5. Suivre l’exécution et lire son résultat
+Les contrôles effectivement visibles dans cette exécution sont Radon, les heuristiques JavaScript/TypeScript, les heuristiques AST Python et detect-secrets. Semgrep et ESLint sont facultatifs et nécessitent la sandbox Docker. Dans la configuration AWS actuelle, `SANDBOX_ENABLED=false` : ne pas présenter l’exécution de tests ni ces analyseurs en sandbox comme fonctionnels sur l’instance de démonstration.
 
-Pendant le traitement, l’interface affiche l’état d’avancement de l’analyse.
+La détection de secrets masque les valeurs détectées dans les résultats. Certaines règles reposent sur des motifs; des faux positifs sont possibles. Une revue humaine reste nécessaire avant de traiter un finding comme vulnérabilité confirmée.
 
-<img src="docs/screenshots/demo-08-analysis-running.png" alt="Analyse en cours" width="1000">
+L’assistant IA a répondu pendant la démonstration avec le modèle `openai/gpt-oss-120b` via l’API compatible Groq. Sa réponse de test contenait des nombres incohérents avec le total affiché par l’application. Vérifiez les findings dans les pages Security, Code Smells ou Reports; ne reprenez pas une affirmation de l’assistant sans la recouper.
 
-Une fois terminée, le récapitulatif indique les fichiers analysés, le nombre de résultats et le statut de chaque analyseur. Cette exécution porte sur 419 fichiers et affiche 177 résultats. L’interface signale aussi que les résultats ont été tronqués par les limites du backend.
+## CI avec GitHub Actions
 
-<img src="docs/screenshots/demo-09-analysis-completed.png" alt="Analyse terminée et statut des analyseurs" width="1000">
+Le workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) se déclenche sur chaque `push` et chaque `pull_request`. Il possède la permission `contents: read`. Les jobs sont indépendants et peuvent s’exécuter en parallèle; aucun `needs` ne les séquence. Une pull request n’est donc pas fusionnée automatiquement par ce workflow : les règles de protection de branche déterminent séparément si ces checks sont obligatoires.
 
-### 6. Examiner les résultats de sécurité et de maintenabilité
+| Job | Étapes réellement exécutées | Condition d’échec |
+|---|---|---|
+| **Backend checks** | PostgreSQL 16 et Redis 7.4 comme services; Python 3.12; installation de `backend/requirements-dev.txt`; `ruff check .`; `pytest`. | Ruff ou les tests échouent, ou les dépendances/services ne démarrent pas. |
+| **Frontend checks** | Node.js 24; `npm ci`; `npm test`; `npm run lint`; `npm run build`. | Une installation, un test, le lint ou le build échoue. |
+| **Security checks** | Récupération complète de l’historique Git; installation de `pip-audit`; audit de `backend/requirements-dev.txt`; Gitleaks Action v3. Les commentaires automatiques Gitleaks sont désactivés. | Une dépendance vulnérable signalée ou une détection de secret fait échouer le job. |
+| **Sandbox integration checks** | PostgreSQL, Redis et Docker Buildx; validation Compose; construction locale des images sandbox Python et Node; tests d’intégration marqués `sandbox`. | La configuration, la construction d’image ou un test d’intégration échoue. |
+| **Container image checks** | Matrice de construction locale des images backend, worker, frontend, sandbox Python et sandbox Node, puis scan Trivy des vulnérabilités HIGH et CRITICAL non corrigées. | Le build échoue ou Trivy trouve une vulnérabilité HIGH/CRITICAL. |
 
-La page **Security** affiche **93 résultats** et permet de rechercher et filtrer les alertes. Dans cette capture, une valeur ressemblant à un secret est signalée ; son contenu est masqué et n’est pas conservé dans le résultat affiché.
+Les images de la CI sont chargées localement sur le runner pour être testées/scannées; cette étape ne les pousse pas vers Docker Hub, GHCR ou ECR. Les identifiants de test de PostgreSQL et la clé Django de CI sont des valeurs jetables définies dans le workflow, pas des secrets de production. Gitleaks reçoit le `GITHUB_TOKEN` fourni par Actions; aucune clé de fournisseur ni clé AWS n’est requise par la CI.
 
-<img src="docs/screenshots/demo-10-security-findings.png" alt="Résultats de sécurité avec valeurs sensibles masquées" width="1000">
+```mermaid
+flowchart TD
+    Trigger[Push ou pull request] --> Backend[Backend checks]
+    Trigger --> Frontend[Frontend checks]
+    Trigger --> Security[Security checks]
+    Trigger --> Sandbox[Sandbox integration checks]
+    Trigger --> Images[Build et scan des images]
+    Backend --> Green{Tous les checks requis réussissent ?}
+    Frontend --> Green
+    Security --> Green
+    Sandbox --> Green
+    Images --> Green
+    Green -->|oui, commit sur deploy/aws-demo| Deploy[Workflow CD]
+    Green -->|non| Stop[Pas de déploiement]
+```
 
-La page **Code Smells** affiche **84 résultats** et met en évidence des indicateurs de maintenabilité. Ici, l’analyse Radon signale notamment un indice de maintenabilité faible. Ce type de signal aide à repérer les fichiers à examiner en priorité.
+## CD vers AWS EC2
 
-<img src="docs/screenshots/demo-11-code-smells.png" alt="Résultats d'analyse de maintenabilité" width="1000">
+Le workflow [`.github/workflows/deploy.yml`](https://github.com/yosrakaroui/CodePulse/blob/feature-y/.github/workflows/deploy.yml) accepte un push sur `deploy/aws-demo` et `workflow_dispatch`. Le lancement manuel doit sélectionner `deploy/aws-demo`; le script distant refuse les autres branches. Pour que GitHub affiche le bouton **Run workflow** dans l’onglet Actions, le fichier de workflow existe aussi sur la branche par défaut `feature-y`.
 
-### 7. Lancer des tests dans la sandbox
+Le job :
 
-La page Testing présente les frameworks pris en charge et les restrictions de la sandbox : réseau désactivé, système de fichiers racine en lecture seule, utilisateur non privilégié et limites de ressources.
+1. Interroge l’API GitHub et attend la réussite du workflow CI `ci.yml` pour le **même SHA**, sur la branche `deploy/aws-demo` et pour l’événement `push`.
+2. Charge les secrets de l’environnement GitHub `production`, écrit la clé privée dans un fichier temporaire protégé et configure `known_hosts` avec la clé d’hôte épinglée.
+3. Refuse les commits qui ne sont pas un SHA complet ou dont la référence n’est pas `deploy/aws-demo`.
+4. Se connecte en SSH et lance uniquement `sudo -n /usr/local/sbin/codepulse-deploy <SHA>`.
+5. Efface les fichiers SSH temporaires même si le job échoue.
 
-<img src="docs/screenshots/demo-12-testing-sandbox.png" alt="Configuration de la sandbox et historique des tests" width="1000">
+Le workflow configure l’environnement `production` avec l’URL `http://18.233.49.99`. Les secrets attendus dans cet environnement sont `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY` et `EC2_KNOWN_HOSTS`. Leur contenu n’est pas dans le dépôt.
 
-**Limite visible dans cette capture :** la dernière exécution Jest est indiquée comme échouée avec `0/0` tests. La sandbox est activée, mais cette capture ne démontre pas la réussite de cette exécution ; la configuration et les dépendances de tests propres à chaque projet doivent être vérifiées.
+Le script root-owned [`infra/aws-demo/deploy-release.sh`](https://github.com/yosrakaroui/CodePulse/blob/deploy/aws-demo/infra/aws-demo/deploy-release.sh), installé sur le serveur sous `/usr/local/sbin/codepulse-deploy`, récupère le commit demandé dans un répertoire de release dédié. Il utilise `docker compose -f docker-compose.yml -f docker-compose.prod.yml config -q`, démarre les services avec `up -d --build`, applique les migrations, puis interroge `/api/health/ready/` pendant au plus trois minutes. Le déploiement échoue si la réponse n’est pas HTTP 200 avec `status: ok`. Les volumes Docker ne sont pas supprimés. Les migrations de base ne sont pas automatiquement annulées en cas de retour arrière du code.
 
-### 8. Consulter la CI GitHub Actions
+Le premier déploiement automatisé consigné a réussi (CD run `49377764498`, commit `a77898d`). Un déploiement ultérieur a aussi été enregistré comme réussi (deployment `8547078673`). Les captures ci-dessous sont des instantanés de l’application et de l’infrastructure à différentes étapes; consultez l’onglet Actions pour l’état le plus récent.
 
-La page CI/CD affiche en lecture seule les exécutions GitHub Actions du dépôt. La capture montre une exécution réussie et ses jobs, notamment les contrôles backend, frontend, sécurité et les vérifications d’images Docker.
+**Port SSH :** le workflow ne modifie pas les règles du groupe de sécurité. Un runner GitHub hébergé doit pouvoir atteindre le port 22 pendant le run; dans le Learner Lab, l’accès a été ouvert temporairement pour le déploiement, puis refermé. La configuration documentée dans Terraform limite SSH à une adresse IPv4 `/32`. Ne laissez pas le port ouvert à tout Internet.
 
-<img src="docs/screenshots/demo-13-github-actions.png" alt="Historique GitHub Actions et jobs réussis" width="1000">
+## Infrastructure AWS et adresse IP élastique
 
-CodePulse consulte l’historique : cette page ne lance ni ne modifie les workflows GitHub Actions. La capture montre l’état du workflow à ce moment-là ; elle ne constitue pas une garantie pour les exécutions futures.
+La démonstration s’exécute dans AWS Academy Learner Lab, région `us-east-1` :
 
-### 9. Demander une explication à l’assistant IA
+- EC2 **Ubuntu 24.04**, type `t3.medium`.
+- Volume système EBS **gp3 chiffré de 30 Gio**.
+- Groupe de sécurité : HTTP TCP/80 accessible publiquement; SSH TCP/22 limité à une adresse IPv4 `/32` en configuration normale.
+- Adresse IP élastique utilisée pour l’accès public : [`18.233.49.99`](http://18.233.49.99).
+- Terraform décrit l’instance, le groupe de sécurité, l’adresse élastique et le script d’amorçage dans [`infra/aws-demo/`](https://github.com/yosrakaroui/CodePulse/tree/deploy/aws-demo/infra/aws-demo/). Les fichiers d’état et variables Terraform restent locaux et ne sont pas publiés.
 
-L’assistant répond à une question sur les résultats du projet. Dans l’exemple, il distingue les résultats critiques des résultats élevés à partir du contexte disponible. Les réponses sont affichées en texte et ne sont pas exécutées comme du code.
+Une **Elastic IP** est une adresse IPv4 publique réservée dans AWS et associée à l’instance. Elle fournit un point d’accès stable quand l’adresse publique éphémère d’une instance pourrait changer après un arrêt/redémarrage. Dans Learner Lab, les ressources et leur coût restent soumis aux limites et règles du laboratoire; arrêter l’EC2 ne garantit pas que l’IP et le stockage EBS cessent d’être facturés.
 
-<img src="docs/screenshots/demo-14-ai-assistant.png" alt="Assistant IA répondant à une question sur les résultats" width="1000">
+En production, Nginx reçoit le trafic HTTP sur le port 80 et le route vers le frontend ou l’API. Les ports du backend (8000), du frontend (8080), de PostgreSQL (5432) et de Redis (6379) ne sont pas publiés comme ports hôtes dans la configuration Compose de production. Le worker Celery communique sur le réseau Docker. La sandbox reste désactivée sur l’EC2.
 
-L’assistant nécessite un fournisseur compatible configuré côté serveur. Sa disponibilité dépend de cette configuration et des limites du fournisseur.
+La connexion SSH de déploiement utilise le compte Linux non-root `codepulse-deploy`, une clé privée dédiée, une clé d’hôte vérifiée et un script privilégié limité. Le compte ne reçoit pas l’appartenance directe au groupe `docker`.
 
-### 10. Partager les rapports
+**Accès de démonstration :** [http://18.233.49.99](http://18.233.49.99). Le site est en HTTP sans domaine ni HTTPS. N’y saisissez pas de mot de passe réutilisé ni de données sensibles. L’instance peut être arrêtée entre les présentations.
 
-La page Reports rassemble les analyses terminées, leur historique et les exports disponibles en **JSON**, **HTML** et **PDF**.
+## Configuration et secrets
 
-<img src="docs/screenshots/demo-15-reports.png" alt="Historique et téléchargements de rapports JSON HTML et PDF" width="1000">
+Le modèle de configuration local est [`.env.example`](.env.example). Copiez-le vers `.env`, puis configurez les valeurs nécessaires à votre environnement. Le fichier `.env` réel, les clés SSH, les identifiants AWS temporaires, les états Terraform (`*.tfstate`), les variables Terraform (`*.tfvars`) et les plans ne doivent jamais être commités.
 
-## Fonctionnalités montrées dans cette démonstration
+Les noms de variables sensibles ou liées aux intégrations sont documentés dans le modèle :
 
-- Import d’un projet par ZIP ou dépôt Git/GitHub.
-- Analyse statique avec plusieurs contrôles de sécurité et de qualité du code.
-- Affichage et filtrage des résultats, avec contexte de fichier et recommandations.
-- Exécution de tests dans une sandbox Docker isolée, sous réserve de compatibilité du projet testé.
-- Assistant IA configuré côté serveur et limité au contexte disponible.
-- Historique des analyses et exports JSON, HTML et PDF.
-- Consultation en lecture seule de l’historique GitHub Actions.
+- `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD` : application et base de données.
+- `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `GITHUB_TOKEN_ENCRYPTION_KEY` : OAuth GitHub et chiffrement des jetons stockés.
+- `ASSISTANT_API_KEY` : fournisseur IA, si l’assistant est activé.
+- `GITHUB_TOKEN` : facultatif pour les limites API et l’accès en lecture autorisé.
+- `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`, `EC2_KNOWN_HOSTS` : secrets GitHub de l’environnement `production`, utilisés par le CD.
 
-## Limites à garder en tête
+Ne mettez jamais la valeur de ces secrets dans le README, dans une capture, dans une commande copiée dans un terminal partagé ou dans les journaux. Pour le CD, configurez-les dans **GitHub → Settings → Environments → production → Environment secrets**.
 
-- Les résultats de sécurité et de qualité sont des signaux heuristiques qui demandent une revue humaine.
-- Les limites de taille et de volume peuvent tronquer une analyse.
-- La réussite d’une exécution de test dépend aussi du framework, des dépendances et de la configuration du dépôt analysé.
-- L’assistant dépend du fournisseur et de ses quotas ; il n’est pas nécessaire au fonctionnement des analyses statiques.
-- L’historique GitHub Actions est consulté en lecture seule.
+## Captures et preuves de démonstration
 
-## Accès au compte
+Les copies des captures qui révélaient des informations de compte ont été expurgées avant leur ajout. Les captures montrent différents instants de la démonstration et ne remplacent pas une vérification en direct.
 
-La page de connexion propose les options Google, GitHub et e-mail. La capture ci-dessous montre l’écran en thème clair ; l’adresse préremplie a été masquée dans la copie du README.
+### B. Preuves du déploiement AWS
 
-<img src="docs/screenshots/account-01-sign-in-light.png" alt="Page de connexion CodePulse en thème clair, adresse masquée" width="800">
-## Technologies principales
+#### Instance EC2 en cours d’exécution
 
-Django REST Framework · React · TypeScript · PostgreSQL · Redis · Celery · Docker · GitHub Actions
+La console montre l’instance `codepulse-demo` en état `Running`, de type `t3.medium`, ainsi que son adresse IPv4 publique. L’identifiant de compte et l’adresse e-mail de l’en-tête sont masqués dans la copie du README.
+
+![Détails de l’instance EC2 de démonstration](docs/screenshots/aws-ec2-instance-details.png)
+
+La liste d’instances montre également les contrôles d’état AWS réussis au moment de la capture.
+
+![Liste EC2 avec l’instance de démonstration en cours](docs/screenshots/aws-ec2-instances-running.png)
+
+#### Adresse IP élastique
+
+La console confirme l’adresse `18.233.49.99` et son association à l’instance de démonstration.
+
+![Adresse IP élastique associée à CodePulse](docs/screenshots/aws-elastic-ip.png)
+
+#### Groupe de sécurité
+
+La capture montre les entrées HTTP (80) et SSH (22). Le détail de la règle SSH est géré par Terraform et doit rester limité à une adresse `/32`, sauf ouverture temporaire nécessaire à un run de déploiement.
+
+![Règles entrantes du groupe de sécurité AWS](docs/screenshots/aws-security-group.png)
+
+Ces captures établissent l’état de l’instance, l’adresse IPv4 élastique associée et les règles réseau visibles au moment de la démonstration. Elles ne prouvent pas à elles seules l’état actuel du service ni le résultat d’un run CD.
+
+### C. Fonctionnement de l’application déployée sur AWS
+
+#### Connexion et autorisation GitHub
+
+La page de connexion répond sur l’adresse publique de l’instance. Google est désactivé, tandis que le bouton GitHub est disponible. Les captures sont en HTTP, pour cette démonstration uniquement.
+
+![Page de connexion de CodePulse sur AWS](docs/screenshots/production-login.png)
+
+L’écran de consentement montre l’autorisation de CodePulse-Deployement et l’URL de retour vers l’instance AWS.
+
+![Consentement OAuth GitHub vers l’application déployée](docs/screenshots/github-oauth-consent.png)
+
+#### Import et tableau de bord
+
+L’import d’un dépôt public par URL a été testé; les dépôts privés ne sont pas autorisés pendant cette démonstration HTTP. Le tableau de bord ci-dessous affiche le projet importé et les indicateurs de l’analyse terminée. Les nombres sont ceux de la capture et ne sont pas des valeurs en temps réel.
+
+![Fenêtre d’import GitHub](docs/screenshots/production-import-github.png)
+
+![Tableau de bord CodePulse sur AWS](docs/screenshots/production-dashboard.png)
+
+#### Lancement et résultat d’analyse
+
+La première capture montre les analyseurs disponibles sur l’instance. La seconde montre 435 fichiers analysés et 192 résultats; l’interface signale une troncature par les limites backend. Ces alertes heuristiques doivent être vérifiées et ne sont pas des vulnérabilités confirmées.
+
+![Sélection des analyseurs disponibles sur AWS](docs/screenshots/production-analysis-options.png)
+
+![Résultat de l’analyse terminée sur AWS](docs/screenshots/production-analysis-complete.png)
+
+#### Assistant IA
+
+La capture montre une réponse reçue de l’assistant configuré. Le texte généré reste à confronter aux données du projet avant d’être considéré comme exact.
+
+![Réponse de l’assistant IA sur AWS](docs/screenshots/production-assistant.png)
+
+#### Historique CI et rapports
+
+CodePulse consulte les exécutions GitHub Actions en lecture seule; les statuts visibles correspondent à l’instant de la capture. La page Rapports présente l’historique et les exports JSON, HTML et PDF.
+
+![Historique des workflows CI dans CodePulse](docs/screenshots/production-ci-history.png)
+
+![Historique des analyses et exports de rapports](docs/screenshots/production-reports.png)
+
+## Limites connues
+
+- L’URL de démonstration utilise HTTP, sans nom de domaine ni HTTPS. OAuth sur HTTP est réservé à cette démonstration temporaire.
+- Google OAuth n’est pas configuré; le bouton reste désactivé.
+- L’import testé est un dépôt public. Ne pas autoriser d’accès à des dépôts privés pendant la démonstration HTTP.
+- La sandbox et l’exécution de tests du projet importé sont désactivées sur l’EC2; le job d’intégration sandbox de la CI est un environnement séparé.
+- L’assistant dépend d’un fournisseur et de ses quotas; ses réponses peuvent contenir des erreurs factuelles.
+- Les findings sont heuristiques et l’analyse peut être tronquée par les limites backend.
+- L’application de démonstration utilise PostgreSQL et Redis hébergés sur la même EC2; elle ne fournit pas une architecture haute disponibilité ni une base managée.
+- L’arrêt de l’instance ne supprime pas l’adresse IP élastique ni le volume EBS. Surveillez le budget Learner Lab et nettoyez les ressources uniquement lorsque vous êtes certaine de ne plus en avoir besoin.
 
 ---
 
-*Les captures de démonstration ont été prises le 13 décembre 2026. Les informations de compte visibles ont été masquées dans les copies intégrées à ce README.*
+*Documentation rédigée à partir des workflows, fichiers Compose, Dockerfiles, configuration Terraform, journal/runbook de déploiement et captures fournies. Les captures AWS et application intégrées ont été expurgées pour masquer les informations de compte.*
