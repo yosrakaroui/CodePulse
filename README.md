@@ -124,9 +124,21 @@ La page Reports rassemble les analyses terminées, leur historique et les export
 - L’assistant dépend du fournisseur et de ses quotas ; il n’est pas nécessaire au fonctionnement des analyses statiques.
 - L’historique GitHub Actions est consulté en lecture seule.
 
+## Déploiement
+
+La démonstration AWS utilise une instance EC2 Learner Lab à l’adresse `http://18.233.49.99`. Elle reste en HTTP, sans nom de domaine ni HTTPS ; ne l’utilisez pas pour des données sensibles. L’instance est prévue pour les démonstrations et peut être arrêtée entre celles-ci.
+
+La CI existante vérifie le backend, le frontend et les dépendances. Le workflow `.github/workflows/deploy.yml` prépare le CD sur `deploy/aws-demo` : un push sur cette branche (ou un lancement manuel sur cette branche) attend d’abord le succès de la CI du même commit, puis se connecte à l’instance par SSH, récupère ce commit, construit et démarre Compose, applique les migrations, puis vérifie `/api/health/ready/`. Le contrôle échoue si l’API ne répond pas avec `status: ok`. Le déploiement conserve les versions précédentes dans le dossier `codepulse-deploy/releases` et ne supprime pas les volumes Docker.
+
+**État :** le workflow est préparé dans la branche de déploiement, mais n’a pas encore été poussé ni exécuté. La publication CD et le statut GitHub `production` restent donc à valider. L’environnement `production` doit contenir les secrets `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY` et `EC2_KNOWN_HOSTS` ; aucune clé privée ne doit être ajoutée au dépôt. Le compte `codepulse-deploy` et sa clé dédiée sont préparés sur l’EC2. Pour afficher le bouton de lancement manuel dans l’onglet Actions, GitHub exige aussi que le workflow soit présent sur la branche par défaut (`feature-y`). Le déclenchement par push sur `deploy/aws-demo` n’a pas cette exigence.
+
+Le serveur utilise un compte non-root et une commande de déploiement contrôlée par `infra/aws-demo/deploy-release.sh`; le compte n’appartient pas au groupe `docker`. Le `.env` existant a été conservé et copié avec les permissions `600` sous `~/.config/codepulse/.env`. La clé privée dédiée est conservée localement hors du dépôt. La règle publique SSH a été ouverte uniquement le temps de préparer et tester ce compte, puis retirée : la règle SSH originale limitée à une adresse `/32` est rétablie. Pour un run GitHub Actions hébergé, SSH devra être rouvert temporairement, puis refermé après le run.
+
+Le fichier `docker-compose.prod.yml` est un complément au fichier principal : la commande de déploiement utilise donc les deux fichiers, `docker-compose.yml` et `docker-compose.prod.yml`.
+
 ## Accès au compte
 
-La page de connexion propose les options Google, GitHub et e-mail. La capture ci-dessous montre l’écran en thème clair ; l’adresse préremplie a été masquée dans la copie du README.
+La page de connexion propose l’e-mail et GitHub lorsque l’OAuth GitHub est configuré. Pour la démonstration AWS, Google reste désactivé ; la capture ci-dessous montre l’écran en thème clair et l’adresse préremplie a été masquée dans la copie du README.
 
 <img src="docs/screenshots/account-01-sign-in-light.png" alt="Page de connexion CodePulse en thème clair, adresse masquée" width="800">
 ## Technologies principales
