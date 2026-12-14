@@ -263,6 +263,10 @@ CodePulse consulte les exécutions GitHub Actions en lecture seule; les statuts 
 
 ![Historique des workflows CI dans CodePulse](docs/screenshots/production-ci-history.png)
 
+La page Déploiements de CodePulse affiche les environnements GitHub observés en lecture seule. La capture montre deux entrées `production` pour `deploy/aws-demo` : un déploiement marqué `Success` et une entrée précédente `Inactive`, avec leurs références de commit. Ces statuts correspondent à l’instant de la capture et doivent être revérifiés dans GitHub pour connaître l’état actuel.
+
+![Historique des déploiements AWS affiché dans CodePulse](docs/screenshots/production-deployments-history.png)
+
 ![Historique des analyses et exports de rapports](docs/screenshots/production-reports.png)
 
 ## Limites connues
