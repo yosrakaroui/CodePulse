@@ -62,6 +62,10 @@ Pour l'activer, renseigner dans le fichier `.env` local `ASSISTANT_ENABLED=true`
 et la clé `ASSISTANT_API_KEY` requise par le fournisseur. Ne pas envoyer la clé
 dans le dépôt ni dans cette conversation.
 
+Exemple Groq à vérifier selon les modèles et quotas du compte :
+`ASSISTANT_BASE_URL=https://api.groq.com/openai/v1` et
+`ASSISTANT_MODEL=openai/gpt-oss-120b`.
+
 Pour lire des dépôts GitHub privés, fournir aussi un jeton fine-grained limité
 aux permissions `Actions: read-only` et `Deployments: read`. Les dépôts publics
 ne nécessitent pas ce jeton.

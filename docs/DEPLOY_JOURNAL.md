@@ -7,7 +7,7 @@
 - Date de préparation : 14 décembre 2026.
 - Cible : AWS Learner Lab, région `us-east-1`, démonstrations seulement.
 - Budget connu : 50 USD pour le lab ; la capture partagée indiquait 1,80 USD consommé. Le suivi du lab peut avoir 8 à 12 heures de retard.
-- Version actuellement en ligne : ancien commit `a31051e` de `feature-y`. Le redéploiement de la version OAuth est en attente de validation des phases A et B.
+- Version actuellement en ligne : commit local `7641b6d` sur `deploy/aws-demo`, déployé le 14 décembre 2026.
 - Domaine : aucun domaine utilisable pour cette démonstration.
 - Sandbox CodePulse : désactivée au premier déploiement.
 - Ressources AWS : phases 1 à 3 créées et vérifiées ; l’application répond sur l’IP élastique.
@@ -80,4 +80,30 @@
 - Les exécutions GitHub Actions du commit exact `887097a` pour `push` et `pull_request` sont réussies (run 49163903408 et run 49165373836).
 - Créé le worktree local `../CodePulse-deploy-aws-demo`, branche `deploy/aws-demo` depuis `feat/oauth-github-import`. La copie `feature-y` et ses changements locaux restent intacts.
 - Porté les protections Terraform de `.gitignore`, le réglage des cookies Secure configurable pour HTTP de démonstration, et le proxy Nginx de phase 2 en conservant les migrations, `collectstatic`, et le runtime worker déjà présents dans la branche OAuth.
-- Cette branche n’est pas encore commitée ni poussée ; elle n’est pas encore déployée. L’instance continue de servir l’ancienne version.
+- À la clôture de la Phase A, la branche était préparée et non déployée. Le déploiement est documenté dans la Phase B ci-dessous.
+
+## Phase B — Redéploiement de la version OAuth
+
+- Erreur de version de départ : le premier paquet avait été construit depuis `HEAD` de `feature-y` (`a31051e`), au lieu de la branche contenant OAuth et l’import GitHub. La page servie était donc ancienne. Correction : préparer `deploy/aws-demo` depuis `feat/oauth-github-import`, puis transférer explicitement le commit `7641b6d`.
+- Conservation de l’ancien code à `/home/ubuntu/codepulse-demo-a31051e-r1` pour le retour arrière. Le nouveau code se trouve dans `/home/ubuntu/codepulse-demo-7641b6d`; son `.env` est un lien vers le fichier de l’ancien répertoire afin de ne pas en faire une copie.
+- Sauvegarde PostgreSQL créée et vérifiée avec `pg_dump -Fc`, hors du dépôt : `/home/ubuntu/codepulse-backups/pre-7641b6d-20261214T123837Z.dump` (permissions `600`).
+- Le `.env` existant a été conservé; seules les variables de configuration nécessaires ont été ajoutées ou ajustées. `GITHUB_TOKEN_ENCRYPTION_KEY` a été générée aléatoirement sur le serveur sans affichage. Aucun identifiant client OAuth ni clé API d’assistant n’a été ajouté.
+- Plan de migration vérifié avant application : création de `OAuthIdentity`, `OAuthTransaction` et `OAuthLoginGrant`, ajout de deux champs source et ajustement du choix `source_type`. Aucune opération de suppression ou de perte de données n’est prévue. Les migrations `accounts.0002_oauth_identity_transaction_grant` et `projects.0004_project_github_source` ont réussi.
+- Déploiement effectué avec `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`. Aucun volume n’a été supprimé. Les volumes existants `codepulse-dev_postgres_data` et `codepulse-dev_redis_data` ont été conservés.
+- Vérification : backend, PostgreSQL, frontend, proxy, Redis et worker sont `running/healthy`; `/api/health/ready/` et `/login` répondent HTTP 200 depuis l’extérieur.
+- OAuth : l’API indique Google et GitHub non configurés, comme prévu avant la Phase C. Le bouton Google est désactivé et l’interface explique que les identifiants OAuth ne sont pas configurés. L’import privé est disponible côté serveur grâce à la clé de chiffrement, mais les identifiants GitHub et les tests OAuth/import restent à faire en Phase C.
+- Sandbox maintenue désactivée. La clé d’assistant est restée vide; aucune réponse IA n’a été testée. Aucun push GitHub n’a été effectué.
+
+## Phase C — OAuth GitHub et assistant Groq
+
+- L’OAuth App GitHub de démonstration, distincte de l’application locale, a été créée avec la page d’accueil `http://18.233.49.99` et le callback `http://18.233.49.99/api/auth/github/callback/` (slash final). La connexion a réussi avec les seules permissions affichées : profil et adresse e-mail en lecture seule; aucun accès aux dépôts privés n’a été autorisé.
+- Google reste désactivé et non fait : aucun identifiant Google n’a été configuré; HTTPS et domaine ne sont pas disponibles pour cette démo.
+- Les identifiants GitHub et la clé Groq ont été saisis par la propriétaire au moyen d’invites masquées sur l’EC2. Le `.env` n’a pas été affiché. Assistant configuré avec `openai_compatible`, l’endpoint Groq et `openai/gpt-oss-120b`.
+- Raison du changement de modèle : `llama-3.3-70b-versatile` a été retiré des offres Groq gratuites/développeur le 16 août 2026; Groq recommande notamment `openai/gpt-oss-120b` comme remplacement. Référence : https://console.groq.com/docs/deprecations.
+- Après chargement de la configuration, backend, worker et proxy ont été redémarrés; aucun volume n’a été touché. Les six services Compose sont healthy, `/api/health/ready/` répond `ok`, `/login` répond HTTP 200. L’API indique `github=true`, `google=false`.
+- Test fonctionnel réussi : connexion GitHub, puis import du dépôt public `yosrakaroui/CodePulse` sur sa branche par défaut `feature-y`; l’import a créé un projet de 435 fichiers analysables.
+- Analyse terminée en 21 s : 435 fichiers, 192 findings, résultats tronqués par les limites backend. Radon : 93; heuristiques JavaScript/TypeScript : 2; AST Python : 0; détecteur de secrets : 97. Les analyseurs sandbox Semgrep/ESLint ne sont pas exécutés, car `SANDBOX_ENABLED=false`.
+- Test Groq : une réponse a été reçue. Sa fiabilité factuelle n’est pas validée : elle annonçait 192 findings au total mais 212 high et 172 medium, et avançait des lignes de fichiers non recoupées. Ne pas présenter ces chiffres ou emplacements comme des faits; les findings restent heuristiques à vérifier.
+- Limites « non fait » : Google OAuth, accès/import de dépôts privés, exécution de la sandbox, HTTPS/domaine, CD GitHub et validation de l’exactitude des réponses de l’assistant. Le callback OAuth et le site public sont en HTTP; réserver cette configuration à la démonstration et ne pas y autoriser de dépôts privés.
+- « À retenir pour le jury » : l’authentification GitHub, l’import public, l’analyse statique et l’appel Groq ont fonctionné. Les alertes sont heuristiques et les réponses IA peuvent être inexactes; elles doivent être vérifiées avant toute conclusion.
+- Question probable : « Peut-on faire confiance aux conclusions de l’assistant IA ? » Réponse : « Non comme source de vérité. L’assistant aide à interpréter les informations, mais cette réponse contenait des nombres contradictoires; je vérifie chaque conclusion dans les résultats d’analyse. »

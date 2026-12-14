@@ -40,6 +40,12 @@ Variables facultatives d'intégration :
   `ASSISTANT_API_KEY` pour un fournisseur compatible OpenAI. Sans configuration
   complète, l'assistant signale qu'il attend une configuration.
 
+Exemple Groq à vérifier selon les modèles et quotas autorisés sur le compte :
+`ASSISTANT_PROVIDER=openai_compatible`,
+`ASSISTANT_BASE_URL=https://api.groq.com/openai/v1` et
+`ASSISTANT_MODEL=openai/gpt-oss-120b`. Garder la clé API uniquement dans le
+gestionnaire de secrets ou le `.env` non versionné.
+
 La liste complète et commentée des réglages se trouve dans [.env.example](../.env.example).
 
 ## Ports
